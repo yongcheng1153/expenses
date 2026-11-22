@@ -1,0 +1,1587 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>旅行記帳</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #FBF1E4; }
+  /* The whole app lives inside this container (shadow DOM), so its styles/ids never clash with the page around it.
+     To embed in another page, give #expHost any size/position you like (e.g. position: fixed; inset: 0 for full screen). */
+  #expHost { position: fixed; inset: 0; }
+</style>
+</head>
+<body>
+<div id="expHost"></div>
+
+<!-- ============ 1. Markup + styles of the expense screen (rendered inside the shadow root) ============ -->
+<template id="expTemplate">
+<style>
+
+  :host { color-scheme: light; --bg:#FBF1E4; --card:#FFFFFF; --text:#4A3626; --muted:#9C8770; --accent:#B9713F; --dark:#8B5E34; --line:#EADFCB; --soft:#FBEADA; --danger:#B84343; --ok:#4E8B5E; }
+  * { box-sizing: border-box; }
+  .root { position: absolute; inset: 0; overflow: hidden; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; -webkit-text-size-adjust: 100%; }
+  #app { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+  button { font-family: inherit; cursor: pointer; }
+  input, select { font-family: inherit; font-size: 16px; color: var(--text); background: #FFFFFF; }
+  a { color: var(--accent); text-decoration: none; }
+  .top { background: linear-gradient(135deg, #E8B98C 0%, #D9986A 100%); padding: calc(16px + env(safe-area-inset-top, 0px)) 16px 16px; flex: none; }
+  .top .back { border: none; font-family: inherit; cursor: pointer; display: inline-block; font-size: 12px; color: #6B4425; background: rgba(255,255,255,0.8); border-radius: 999px; padding: 4px 10px; margin-bottom: 8px; }
+  .top .toprow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .top h1 { margin: 0 0 2px; font-size: 22px; color: #5A3A1E; }
+  .top .mode { font-size: 11px; font-weight: 700; color: #6B4425; background: rgba(255,255,255,0.8); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+  .top p { margin: 0; font-size: 12px; color: #6B4425; }
+  .top h1 { overflow-wrap: anywhere; }
+  button.mode { border: none; font-family: inherit; cursor: pointer; padding: 6px 12px; font-size: 12px; }
+  .ro .fab, .ro .fab2, .notrip .fab, .notrip .fab2, .notrip .tabs { display: none; }
+  .trip { width: 100%; display: block; text-align: left; background: var(--card); border: 1.5px solid transparent; border-radius: 16px; padding: 13px 14px; margin-bottom: 8px; box-shadow: 0 4px 14px rgba(139,94,52,0.10); color: var(--text); }
+  .trip.cur { border-color: var(--accent); }
+  .trip .tn { font-size: 15px; font-weight: 700; color: #5A3A1E; }
+  .trip .ts { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.5; }
+  .tag.ok { background: #E3F0E6; color: var(--ok); }
+  .logday { font-size: 12px; font-weight: 700; color: var(--accent); margin: 14px 4px 6px; }
+  .logrow { background: var(--card); border-radius: 12px; padding: 10px 12px; margin-bottom: 6px; box-shadow: 0 2px 8px rgba(139,94,52,0.08); }
+  .logrow .lh { font-size: 11px; color: var(--muted); }
+  .logrow .lt { font-size: 13.5px; margin-top: 2px; line-height: 1.5; overflow-wrap: anywhere; }
+  .logrow .ld { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.6; overflow-wrap: anywhere; }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 12px 12px 210px; }
+  .banner { max-width: 520px; margin: 10px auto 0; padding: 0 12px; }
+  .banner > div + div { margin-top: 8px; }
+  .banner > div { background: #FDF0E4; border: 1.5px solid #F0C9A0; border-radius: 12px; padding: 10px 12px; font-size: 12px; color: #A65C1E; line-height: 1.6; }
+  .card { background: var(--card); border-radius: 16px; padding: 14px; margin-bottom: 10px; box-shadow: 0 4px 14px rgba(139,94,52,0.10); }
+  .card h3 { margin: 0 0 8px; font-size: 15px; color: #5A3A1E; }
+  .muted { color: var(--muted); font-size: 12px; line-height: 1.6; }
+  .big { font-size: 26px; font-weight: 700; color: var(--dark); }
+  .empty { text-align: center; color: #B49A7F; font-size: 13px; padding: 26px 10px; }
+  .dayhead { font-size: 12px; font-weight: 700; color: var(--accent); margin: 14px 4px 6px; }
+  .exp { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; background: var(--card); border: none; border-radius: 14px; padding: 11px 13px; margin-bottom: 7px; box-shadow: 0 3px 10px rgba(139,94,52,0.08); color: var(--text); }
+  .exp .l { min-width: 0; }
+  .exp .t { font-size: 14px; font-weight: 700; }
+  .exp .m { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.5; }
+  .exp .n { flex: 1 1 0; min-width: 0; font-size: 12px; color: var(--muted); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
+  .exp .r { text-align: right; flex-shrink: 0; }
+  .exp .a { font-size: 14px; font-weight: 700; color: var(--dark); }
+  .tag { display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--soft); color: var(--accent); margin-left: 4px; }
+  .tag.gray { background: #EEE7DC; color: #8A7B68; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > input { flex: 1; min-width: 0; }
+  input[type=text], input[type=number], input[type=date], select { width: 100%; height: 42px; border: 1.5px solid var(--line); border-radius: 10px; padding: 0 11px; }
+  .btn { height: 42px; padding: 0 16px; border: none; border-radius: 10px; background: var(--dark); color: #fff; font-weight: 700; font-size: 14px; white-space: nowrap; }
+  .btn.ghost { background: #fff; color: var(--dark); border: 1.5px solid var(--line); }
+  .btn.danger { background: #fff; color: var(--danger); border: 1.5px solid #E8C3C3; }
+  .btn.small { height: 32px; padding: 0 12px; font-size: 12px; }
+  .mrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+  .mrow:last-child { border-bottom: none; }
+  table.bal { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.bal th { text-align: right; font-size: 11px; color: var(--muted); font-weight: 600; padding: 4px 0; }
+  table.bal th:first-child, table.bal td:first-child { text-align: left; }
+  table.bal td { text-align: right; padding: 8px 0; border-top: 1px solid var(--line); }
+  .pos { color: var(--ok); font-weight: 700; } .neg { color: var(--danger); font-weight: 700; }
+  .xfer { display: flex; justify-content: space-between; align-items: center; background: var(--soft); border-radius: 12px; padding: 10px 12px; margin-top: 8px; font-size: 14px; }
+  .bar { height: 8px; background: #EEE7DC; border-radius: 999px; overflow: hidden; margin: 8px 0 4px; }
+  .bar > i { display: block; height: 100%; background: var(--accent); }
+  .bar.ok > i { background: var(--ok); }
+  .chip { border: 1.5px solid var(--line); background: #fff; color: var(--dark); border-radius: 999px; padding: 7px 14px; font-size: 14px; font-weight: 600; margin: 0 6px 6px 0; }
+  .chip.on { background: var(--dark); color: #fff; border-color: var(--dark); }
+  .chip.sm { padding: 5px 12px; font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .seg { display: flex; gap: 8px; }
+  .seg button { flex: 1; height: 42px; border-radius: 10px; border: 1.5px solid var(--line); background: #fff; color: var(--dark); font-weight: 700; font-size: 14px; }
+  .seg button.on { background: var(--dark); color: #fff; border-color: var(--dark); }
+  ol.steps, ul.notes { margin: 6px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.8; }
+  .tabs { position: absolute; left: 14px; right: 14px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 60; display: flex; gap: 2px; padding: 5px; border-radius: 30px; background: rgba(255,255,255,0.72); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); border: 1px solid rgba(255,255,255,0.65); box-shadow: 0 8px 28px rgba(90,58,30,0.20), 0 1px 3px rgba(90,58,30,0.10); max-width: 440px; margin: 0 auto; }
+  .tabs button { flex: 1; height: 46px; border: none; border-radius: 25px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 700; transition: background 0.2s ease, color 0.2s ease; }
+  .tabs button.on { color: var(--dark); background: rgba(185,113,63,0.16); box-shadow: none; }
+  .fab { position: absolute; right: 14px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); z-index: 61; height: 48px; padding: 0 20px; border: none; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 700; font-size: 15px; box-shadow: 0 6px 16px rgba(139,94,52,0.35); }
+  .sheet { position: absolute; inset: 0; z-index: 100; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .sheet-top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fff; padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px; border-bottom: 1px solid var(--line); }
+  .sheet-top b { font-size: 16px; color: #5A3A1E; }
+  .sheet-body { max-width: 520px; margin: 0 auto; padding: 12px 12px 80px; }
+  .sheet-body label.f { display: block; font-size: 12px; color: var(--muted); font-weight: 600; margin: 12px 0 5px; }
+  .sheet-body .hint { font-size: 12px; color: var(--muted); line-height: 1.6; margin-top: 6px; }
+  .err { color: var(--danger); font-size: 13px; font-weight: 600; margin-top: 12px; min-height: 18px; }
+  .dlg-mask { position: absolute; inset: 0; z-index: 200; background: rgba(74,54,38,0.45); }
+  .dlg { position: absolute; left: 50%; top: 8vh; transform: translateX(-50%); width: 88%; max-width: 360px; max-height: 84vh; overflow-y: auto; background: #fff; border-radius: 16px; padding: 16px; z-index: 201; box-shadow: 0 12px 40px rgba(0,0,0,0.25); }
+  .dlg textarea { width: 100%; border: 1.5px solid var(--line); border-radius: 10px; padding: 9px 11px; font-family: inherit; font-size: 16px; color: var(--text); background: #fff; resize: none; }
+  .dlg .hint { font-size: 12px; color: var(--muted); line-height: 1.6; margin-top: 6px; }
+  .dlg .derr { color: var(--danger); font-size: 13px; font-weight: 600; margin-top: 8px; min-height: 18px; }
+  .dlg p { margin: 0 0 12px; font-size: 14px; line-height: 1.6; }
+  .dlg .row { margin-top: 4px; }
+  .toast { position: absolute; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 300; background: rgba(74,54,38,0.92); color: #fff; font-size: 13px; padding: 9px 14px; border-radius: 999px; max-width: 90%; text-align: center; }
+  .howto-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .howto-head h3 { margin: 0; }
+  .fab2 { position: absolute; right: 14px; bottom: calc(84px + 48px + 10px + env(safe-area-inset-bottom, 0px)); z-index: 61; height: 40px; padding: 0 16px; border-radius: 999px; background: #fff; color: var(--dark); border: 1.5px solid var(--line); font-weight: 700; font-size: 14px; box-shadow: 0 4px 12px rgba(139,94,52,0.22); }
+  .tcard { background: #fff; border-radius: 16px; padding: 12px; margin-top: 12px; box-shadow: 0 2px 10px rgba(139,94,52,0.08); }
+  .catgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 4px; margin-top: 14px; }
+  .catbtn { background: none; border: none; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; font-family: inherit; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .catbtn .ic { width: 44px; height: 44px; border-radius: 50%; background: var(--soft); color: var(--dark); display: flex; align-items: center; justify-content: center; }
+  .catbtn.add .ic { background: #fff; border: 1.5px dashed var(--muted); color: var(--muted); }
+  .catbtn .ic .bd { fill: var(--soft); stroke: none; }
+  .catbtn.on .ic .bd { fill: var(--dark); }
+  .catbtn .ic text { fill: currentColor; stroke: none; font-size: 9px; font-weight: 800; font-family: inherit; }
+  .catacts { display: flex; gap: 8px; justify-content: center; margin-top: 12px; }
+  .catacts:empty { display: none; }
+  .catbtn.on { color: var(--dark); }
+  .catbtn.on .ic { background: var(--dark); color: #fff; }
+  .fab3 { bottom: calc(84px + 48px + 10px + 40px + 10px + env(safe-area-inset-bottom, 0px)); }
+  .fab3[disabled] { opacity: 0.6; }
+  .acc-head { display: flex; align-items: center; gap: 8px; }
+  .acc-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; text-align: left; background: none; border: none; padding: 11px 2px; color: var(--text); font-family: inherit; }
+  .acc-toggle .chev { display: inline-block; width: 16px; color: var(--accent); font-size: 14px; transition: transform 0.2s ease; flex-shrink: 0; }
+  .acc:not(.open) .acc-toggle .chev { transform: rotate(-90deg); }
+  .acc-text { display: flex; flex-direction: column; min-width: 0; }
+  .acc-title { font-size: 15px; font-weight: 700; color: #5A3A1E; }
+  .acc-sub { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+  .acc-body { overflow: hidden; transition: max-height 0.25s ease; }
+  .card.acc { padding: 2px 14px 14px; }
+  .card.acc:not(.open) { padding-bottom: 2px; }
+  .dayacc { background: var(--card); border-radius: 16px; padding: 2px 12px 10px; margin-bottom: 10px; box-shadow: 0 4px 14px rgba(139,94,52,0.10); }
+  .dayacc:not(.open) { padding-bottom: 2px; }
+  .dayacc .exp { background: var(--bg); box-shadow: none; margin-bottom: 6px; }
+  .dayacc .acc-head .btn.small { min-width: 34px; padding: 0 10px; }
+  .sheet-body .hint.tight { margin-top: 5px; }
+  .dlg label.dl { display: block; font-size: 12px; color: var(--muted); font-weight: 600; margin: 6px 0 5px; }
+  .curlist { margin-top: 10px; max-height: 50vh; overflow-y: auto; }
+  .curhead { font-size: 12px; color: var(--muted); font-weight: 700; margin: 12px 0 2px; }
+  .currow { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 2px; border: none; border-bottom: 1px dashed var(--line); background: transparent; color: var(--text); font-size: 15px; text-align: left; }
+  .currow .cc { color: var(--muted); font-size: 13px; font-weight: 700; white-space: nowrap; }
+  .currow.on, .currow.on .cc { color: var(--accent); font-weight: 700; }
+  .rgroup { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .rhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 2px; }
+  .dlg .stack { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+</style>
+<div class="root">
+  <div id="app">
+    <header class="top">
+      <div class="toprow"><h1 id="topTitle">旅行記帳</h1><button class="mode" id="tripBtn">切換旅程</button></div>
+      <p id="topSub">誰付了多少、誰欠誰，一起算清楚</p>
+    </header>
+    <div class="scroll" id="scroll">
+      <div id="banner" class="banner"></div>
+      <main class="wrap" id="view"></main>
+    </div>
+  </div>
+  <button id="fabRate" class="fab2 fab3">⟳ 更新匯率</button>
+  <button id="fabDay" class="fab2">＋ 新的一天</button>
+  <button id="fab" class="fab">＋ 記一筆</button>
+  <nav id="tabs" class="tabs"></nav>
+  <div id="sheetLayer"></div>
+  <div id="dialogLayer"></div>
+  <div id="toastLayer"></div>
+</div>
+</template>
+
+<!-- ============ 2. The expense app (Store = this device's localStorage, screens, form, settle) ============
+     All data stays in this browser on this device. Nothing is uploaded. -->
+<script>
+(function () {
+  "use strict";
+  var root = null;                                   // the shadow root the expense app lives in
+  function $(id) { return root.getElementById(id); }
+
+  var CAT_ICONS = {
+    '餐飲': '<path d="M7 3v7M4.5 3v5a2.5 2.5 0 0 0 5 0V3M7 11v10M17 3c-2 2-3 4-3 7 0 2 1 3 3 3v8"/>',
+    '交通': '<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 21l2-4M15 21l-2-4"/><circle cx="9" cy="14" r=".8"/><circle cx="15" cy="14" r=".8"/>',
+    '住宿': '<path d="M3 18V7M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.6"/>',
+    '門票體驗': '<path d="M3 7a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v3a2 2 0 0 0 0 4v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a2 2 0 0 0 0-4z"/><path d="M14 6v12" stroke-dasharray="2 2"/>',
+    '購物': '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+    '藥妝': '<rect x="3" y="9" width="18" height="6" rx="3" transform="rotate(-45 12 12)"/><path d="M9.5 9.5l5 5"/>',
+    '伴手禮': '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12M12 8c-2 0-4-1-4-3s3-2 4 3c1-5 4-5 4-3s-2 3-4 3"/>',
+    '娛樂': '<rect x="3" y="8" width="18" height="10" rx="5"/><path d="M8 11v4M6 13h4"/><circle cx="15.5" cy="12" r=".7" fill="currentColor"/><circle cx="17.5" cy="14" r=".7" fill="currentColor"/>',
+    '其他': '<circle cx="6" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18" cy="12" r="1.4" fill="currentColor"/>'
+  };
+  var CATEGORIES = [
+    { label: '餐飲' }, { label: '交通' }, { label: '住宿' },
+    { label: '門票體驗' }, { label: '購物' }, { label: '藥妝' },
+    { label: '伴手禮' }, { label: '娛樂' }, { label: '其他' }
+  ];
+
+  // ------------------------------------------------------------------ helpers
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function fmtInt(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  function fmtTwd(n) { return 'NT$' + fmtInt(n); }
+
+  // ---- currencies: ISO 4217 codes. Names and decimals come from the browser (Intl), with fallbacks.
+  // Every amount is kept in its own currency plus "1 unit = ? TWD" at the time it was recorded; settling is in TWD.
+  var CUR_PINNED = ['JPY', 'KRW', 'MVR'];                    // where this group goes most, shown first in the picker
+  var CUR_COMMON = ['USD', 'HKD', 'MOP', 'CNY', 'THB', 'SGD', 'VND', 'MYR', 'PHP', 'EUR', 'GBP', 'AUD'];
+  var CUR_ALL = ('AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY ' +
+    'COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ' +
+    'ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR ' +
+    'MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN ' +
+    'SVC SYP SZL THB TJS TMT TND TOP TRY TTD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWG').split(' ');
+  var CUR_SYM = { TWD: 'NT$', JPY: '¥', KRW: '₩', USD: 'US$', HKD: 'HK$', MOP: 'MOP$', CNY: 'CN¥', THB: '฿', SGD: 'S$', VND: '₫',
+    MYR: 'RM', PHP: '₱', EUR: '€', GBP: '£', AUD: 'A$' };
+  var CUR_NAME = { TWD: '台幣', JPY: '日圓', KRW: '韓元', MVR: '馬爾地夫拉菲亞', USD: '美元', HKD: '港幣', MOP: '澳門幣', CNY: '人民幣',
+    THB: '泰銖', SGD: '新加坡幣', VND: '越南盾', MYR: '馬來西亞令吉', PHP: '菲律賓披索', EUR: '歐元', GBP: '英鎊', AUD: '澳幣' };
+  // extra words people type when searching (Taiwanese names, country names)
+  var CUR_ALIAS = { JPY: '日幣 日元 日本', KRW: '韓圜 韓幣 韓國 南韓', MVR: '馬爾地夫 盧非亞 拉菲亞 rufiyaa', USD: '美金 美國', HKD: '港元 香港',
+    MOP: '澳門', CNY: '人民幣 大陸 中國', THB: '泰國', SGD: '新加坡', VND: '越南', MYR: '馬幣 馬來西亞', PHP: '菲律賓', EUR: '歐洲',
+    GBP: '英國', AUD: '澳洲', CAD: '加拿大', NZD: '紐西蘭', CHF: '瑞士', IDR: '印尼 印尼盾 峇里島', INR: '印度', TRY: '土耳其' };
+  var curNamerZh = null, curNamerEn = null;
+  try { curNamerZh = new Intl.DisplayNames(['zh-Hant-TW', 'zh-Hant', 'zh'], { type: 'currency' }); } catch (e) { /* older browser */ }
+  try { curNamerEn = new Intl.DisplayNames(['en'], { type: 'currency' }); } catch (e) { /* older browser */ }
+  var curDigitsCache = { TWD: 2, JPY: 0, KRW: 0 };           // fixed for the ones already in saved data
+  function isCurCode(c) { return typeof c === 'string' && /^[A-Z]{3}$/.test(c); }
+  function curName(c) {
+    if (CUR_NAME[c]) return CUR_NAME[c];
+    var n = null; try { n = curNamerZh && curNamerZh.of(c); } catch (e) { /* ignore */ }
+    return n && n !== c ? n : c;
+  }
+  function curNameEn(c) { var n = ''; try { n = (curNamerEn && curNamerEn.of(c)) || ''; } catch (e) { /* ignore */ } return n === c ? '' : n; }
+  function curDigits(c) {
+    if (!(c in curDigitsCache)) {
+      var d = 2; try { d = new Intl.NumberFormat('en', { style: 'currency', currency: c }).resolvedOptions().maximumFractionDigits; } catch (e) { /* ignore */ }
+      curDigitsCache[c] = d;
+    }
+    return curDigitsCache[c];
+  }
+  function curSym(c) { return CUR_SYM[c] || c + ' '; }
+  function curLabel(c) { return curName(c) + ' ' + (CUR_SYM[c] || c); }   // 日圓 ¥, 馬爾地夫拉菲亞 MVR
+  // amount in its own currency: whole numbers, with cents only when there are some and the currency uses them
+  function fmtCur(n, c) {
+    var d = curDigits(c), neg = n < 0; n = Math.abs(n);
+    var str = (d > 0 && Math.abs(n - Math.round(n)) > 1e-9) ? n.toFixed(d) : String(Math.round(n));
+    var p = str.split('.'); p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (neg ? '-' : '') + curSym(c) + p.join('.');
+  }
+  function fmtRateNum(r) { return r >= 0.1 ? r.toFixed(4) : String(Number(r.toPrecision(4))); }
+  function fmtInvNum(x) { return x >= 100 ? x.toFixed(1) : x.toFixed(2); }
+  // "1 韓元 = 0.02261 台幣（1 台幣 ≈ 44.23 韓元）": the reverse is added when one unit is worth very little
+  function fmtRate(c, r) {
+    return '1 ' + curName(c) + ' = ' + fmtRateNum(r) + ' 台幣' + (r < 0.1 ? '（1 台幣 ≈ ' + fmtInvNum(1 / r) + ' ' + curName(c) + '）' : '');
+  }
+  function fmtDate(iso) {
+    var p = String(iso || '').split('-'); if (p.length !== 3) return iso || '';
+    var d = new Date(+p[0], +p[1] - 1, +p[2]);
+    return p[1] + '/' + p[2] + '（' + '日一二三四五六'.charAt(d.getDay()) + '）';
+  }
+  function fmtDateTime(ms) {
+    if (!ms) return '';
+    var d = new Date(ms), p2 = function (n) { return n < 10 ? '0' + n : '' + n; };
+    return (d.getMonth() + 1) + '/' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+  }
+  // Just the calendar date part (the day it was added), for showing up front in the rate-history list.
+  function fmtMD(ms) {
+    if (!ms) return '';
+    var d = new Date(ms), p2 = function (n) { return n < 10 ? '0' + n : '' + n; };
+    return (d.getMonth() + 1) + '/' + p2(d.getDate());
+  }
+  // Just the time-of-day part, to pair with fmtMD when the date is already shown separately.
+  function fmtHM(ms) {
+    if (!ms) return '';
+    var d = new Date(ms), p2 = function (n) { return n < 10 ? '0' + n : '' + n; };
+    return p2(d.getHours()) + ':' + p2(d.getMinutes());
+  }
+  function ymd(d) {
+    var m = String(d.getMonth() + 1), day = String(d.getDate());
+    return d.getFullYear() + '-' + (m.length < 2 ? '0' + m : m) + '-' + (day.length < 2 ? '0' + day : day);
+  }
+  function todayStr() { return ymd(new Date()); }
+  function addDays(iso, n) { var p = iso.split('-'); return ymd(new Date(+p[0], +p[1] - 1, +p[2] + n)); }
+  function isDateStr(x) { return typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x); }
+  function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
+
+  // ------------------------------------------------------------------ calculations (pure)
+  function minorOf(amount, cur) { return Math.round(amount * Math.pow(10, curDigits(cur))); }
+  function splitMinor(total, ids) {
+    var out = {}, n = ids.length; if (!n) return out;
+    var base = Math.floor(total / n), rem = total - base * n;
+    ids.forEach(function (id, i) { out[id] = base + (i < rem ? 1 : 0); });
+    return out;
+  }
+  function expenseTwd(e) { return e.currency === 'TWD' ? e.amount : e.amount * e.rate; }
+  function shareTwd(e, minor) { return minor / Math.pow(10, curDigits(e.currency)) * (e.currency === 'TWD' ? 1 : e.rate); }
+
+  function computeBalances(expenses, members) {
+    var bal = {};
+    members.forEach(function (m) { bal[m.id] = { paid: 0, owed: 0 }; });
+    expenses.forEach(function (e) {
+      var parts = (e.participantIds || []).filter(function (id) { return bal[id]; });
+      var shares = splitMinor(minorOf(e.amount, e.currency), parts);
+      if (bal[e.payerId]) bal[e.payerId].paid += expenseTwd(e);
+      parts.forEach(function (id) { bal[id].owed += shareTwd(e, shares[id]); });
+    });
+    Object.keys(bal).forEach(function (id) { bal[id].net = bal[id].paid - bal[id].owed; });
+    return bal;
+  }
+  function settlements(bal) {
+    var cred = [], debt = [];
+    Object.keys(bal).forEach(function (id) {
+      var n = bal[id].net;
+      if (n > 0.5) cred.push({ id: id, amt: n }); else if (n < -0.5) debt.push({ id: id, amt: -n });
+    });
+    cred.sort(function (a, b) { return b.amt - a.amt; });
+    debt.sort(function (a, b) { return b.amt - a.amt; });
+    var out = [], i = 0, j = 0;
+    while (i < debt.length && j < cred.length) {
+      var x = Math.min(debt[i].amt, cred[j].amt);
+      out.push({ from: debt[i].id, to: cred[j].id, amount: Math.round(x) });
+      debt[i].amt -= x; cred[j].amt -= x;
+      if (debt[i].amt < 0.5) i++;
+      if (cred[j].amt < 0.5) j++;
+    }
+    return out.filter(function (t) { return t.amount > 0; });
+  }
+
+  window.ExpenseCalc = { splitMinor: splitMinor, computeBalances: computeBalances, settlements: settlements, minorOf: minorOf };
+
+  // ------------------------------------------------------------------ state
+  var state = { tab: 'list', members: [], expenses: [], days: [], rate: null, defaultCur: '', curs: [], rates: [], cats: [], rateFetching: false, storageMessage: '', loading: true,
+    screen: 'trip', trip: null, trips: [], log: [], ro: false };   // screen: 'trips' (the trip list) or 'trip'
+  var renderPending = false;
+  var formState = null, formId = null;
+
+  // 「我是誰」 is remembered per trip on this phone (member ids belong to one trip)
+  function meKey() { return 'expenses.me.' + (state.trip ? state.trip.id : ''); }
+  function getMe() { var me = lsGet(meKey()); return state.members.some(function (m) { return m.id === me; }) ? me : ''; }
+  function isoOf(ms) { return ymd(new Date(ms)); }
+  function fmtShort(iso) { return iso ? iso.slice(5).replace('-', '/') : ''; }
+  function memberName(id) { for (var i = 0; i < state.members.length; i++) { if (state.members[i].id === id) return state.members[i].name; } return '（已刪除）'; }
+  // saved rates of one currency, newest first
+  function sortedRates(cur) {
+    return state.rates.filter(function (r) { return r.currency === cur; }).sort(function (a, b) { return (b.fetchedAt || 0) - (a.fetchedAt || 0); });
+  }
+  // newest saved rate; else the rate on the last expense in that currency; else (yen only) the old default rate
+  function latestRate(cur) {
+    if (cur === 'TWD') return 1;
+    var r = sortedRates(cur); if (r.length) return r[0].rate;
+    var last = null;
+    state.expenses.forEach(function (e) { if (e.currency === cur && (!last || (e.createdAt || 0) > (last.createdAt || 0))) last = e; });
+    if (last) return last.rate;
+    return cur === 'JPY' ? state.rate : null;
+  }
+  function sortedExpenses() {
+    return state.expenses.slice().sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
+  }
+
+  // ------------------------------------------------------------------ small UI helpers
+  function toast(msg) {
+    var el = document.createElement('div'); el.className = 'toast'; el.textContent = msg;
+    $('toastLayer').appendChild(el);
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 2600);
+  }
+  function openDialog(html, onBind) {
+    var layer = $('dialogLayer');
+    var wrap = document.createElement('div');
+    wrap.innerHTML = '<div class="dlg-mask" data-dlg-close="1"></div><div class="dlg">' + html + '</div>';
+    layer.appendChild(wrap);
+    function close() { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); }
+    wrap.addEventListener('click', function (e) { if (e.target.getAttribute && e.target.getAttribute('data-dlg-close')) close(); });
+    onBind(wrap, close);
+  }
+  function confirmBox(msg, okLabel, onOk, noLabel) {
+    openDialog('<p>' + esc(msg) + '</p><div class="row"><button class="btn ghost" style="flex:1" data-no>' + esc(noLabel || '取消') + '</button><button class="btn" style="flex:1;background:#C0524B" data-ok>' + esc(okLabel) + '</button></div>', function (w, close) {
+      w.querySelector('[data-no]').addEventListener('click', close);
+      w.querySelector('[data-ok]').addEventListener('click', function () { close(); onOk(); });
+    });
+  }
+  function askText(title, initial, onOk) {
+    openDialog('<p>' + esc(title) + '</p><input type="text" id="askInput" value="' + esc(initial) + '"><div class="row" style="margin-top:12px"><button class="btn ghost" style="flex:1" data-no>取消</button><button class="btn" style="flex:1" data-ok>確定</button></div>', function (w, close) {
+      var inp = w.querySelector('#askInput');
+      w.querySelector('[data-no]').addEventListener('click', close);
+      function ok() { var v = inp.value.trim(); if (!v) return; close(); onOk(v); }
+      w.querySelector('[data-ok]').addEventListener('click', ok);
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') ok(); });
+      setTimeout(function () { inp.focus(); inp.select(); }, 30);
+    });
+  }
+  // ------------------------------------------------------------------ data: this device only (browser localStorage)
+  // Everything the screens read or write goes through Store. All trips live in one localStorage entry on this
+  // device and browser; nothing is uploaded anywhere. Use 匯出備份 / 匯入備份 to move a trip to another phone.
+  var STORE_KEY = 'tripExpenses.v1';          // the earlier single-trip version; moved into the first trip on first start
+
+  function cloneJson(x) { return JSON.parse(JSON.stringify(x)); }
+  function newId(prefix) { return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function str(x) { return typeof x === 'string' && x.length > 0; }
+  function num(x) { return typeof x === 'number' && isFinite(x); }
+  function byDate(a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }
+
+  function cleanMember(m, i) {
+    if (!m || !str(m.id) || !str(m.name)) return null;
+    return { id: m.id, name: m.name, order: num(m.order) ? m.order : i + 1 };
+  }
+  function cleanExpense(e) {
+    if (!e || !str(e.id) || !isDateStr(e.date)) return null;
+    if (!num(e.amount) || !(e.amount > 0) || !isCurCode(e.currency)) return null;
+    var rate = e.currency === 'TWD' ? 1 : e.rate;
+    if (!num(rate) || !(rate > 0) || !str(e.payerId) || !Array.isArray(e.participantIds)) return null;
+    var parts = e.participantIds.filter(str);
+    if (!parts.length) return null;
+    var cat = str(e.category) ? e.category : '其他';
+    return { id: e.id, date: e.date, title: str(e.title) ? e.title : cat, category: cat, currency: e.currency, amount: e.amount, rate: rate,
+      payerId: e.payerId, participantIds: parts, by: str(e.by) ? e.by : '', createdAt: num(e.createdAt) ? e.createdAt : 0, note: typeof e.note === 'string' ? e.note : '' };
+  }
+  // A saved exchange-rate entry: 1 unit of `currency` = ? TWD (entries from before other currencies are yen), fetched (or typed) at a point in time, kept as history so a past
+  // expense can be re-matched and new ones can pick which snapshot to use.
+  function cleanCat(c, i) { return (c && str(c.id) && str(c.name)) ? { id: c.id, name: c.name, order: num(c.order) ? c.order : (i || 0) + 1 } : null; }
+  function cleanRate(r) {
+    if (!r || !str(r.id) || !num(r.rate) || !(r.rate > 0)) return null;
+    return { id: r.id, currency: isCurCode(r.currency) && r.currency !== 'TWD' ? r.currency : 'JPY', rate: r.rate, fetchedAt: num(r.fetchedAt) ? r.fetchedAt : 0, source: str(r.source) ? r.source : '手動輸入' };
+  }
+  // Returns { data, skipped } or null when the shape is wrong. Used for what is saved on this device and for backups.
+  function normalize(p) {
+    if (!p || typeof p !== 'object' || !Array.isArray(p.members) || !Array.isArray(p.expenses)) return null;
+    var members = [], expenses = [], rates = [], cats = [], skipped = 0;
+    p.members.forEach(function (m, i) { var c = cleanMember(m, i); if (c) members.push(c); else skipped++; });
+    p.expenses.forEach(function (e) { var c = cleanExpense(e); if (c) expenses.push(c); else skipped++; });
+    (Array.isArray(p.rates) ? p.rates : []).forEach(function (r) { var c = cleanRate(r); if (c) rates.push(c); else skipped++; });
+    (Array.isArray(p.cats) ? p.cats : []).forEach(function (x, i) { var c = cleanCat(x, i); if (c) cats.push(c); else skipped++; });
+    members.sort(function (a, b) { return a.order - b.order; });
+    cats.sort(function (a, b) { return a.order - b.order; });
+    var settings = {};
+    if (p.settings && num(p.settings.rate) && p.settings.rate > 0) settings.rate = p.settings.rate;
+    // currencies picked for this trip (TWD is always there and not listed). Data from before this setting existed:
+    // whatever the expenses and saved rates already use.
+    var curs = [];
+    function addCur(c) { if (isCurCode(c) && c !== 'TWD' && curs.indexOf(c) < 0) curs.push(c); }
+    if (p.settings && Array.isArray(p.settings.currencies)) p.settings.currencies.forEach(addCur);
+    else {
+      if (p.settings) addCur(p.settings.currency);
+      expenses.forEach(function (e) { addCur(e.currency); }); rates.forEach(function (r) { addCur(r.currency); });
+    }
+    settings.currencies = curs;
+    if (p.settings && (p.settings.currency === 'TWD' || curs.indexOf(p.settings.currency) > -1)) settings.currency = p.settings.currency;
+    // Days are the major items. Older data has none, so every date used by an expense becomes a day.
+    var seen = {}, days = [];
+    (Array.isArray(p.days) ? p.days : []).forEach(function (d) {
+      var date = typeof d === 'string' ? d : (d && d.date);
+      if (isDateStr(date) && !seen[date]) { seen[date] = 1; days.push({ date: date }); } else if (!isDateStr(date)) skipped++;
+    });
+    expenses.forEach(function (e) { if (!seen[e.date]) { seen[e.date] = 1; days.push({ date: e.date }); } });
+    days.sort(byDate);
+    return { data: { members: members, expenses: expenses, days: days, settings: settings, rates: rates, cats: cats }, skipped: skipped };
+  }
+  // ---- trips: every trip has its own members, days, expenses, currencies, rates, categories and change log
+  var DB_KEY = 'tripExpenses.v2';             // all trips on this device, in one localStorage entry
+  function tripShell(name) {
+    return { id: newId('t_'), name: name || '未命名旅程', status: 'open', createdAt: Date.now(), endedAt: 0,
+      members: [], expenses: [], days: [], settings: {}, rates: [], cats: [], log: [] };
+  }
+  function cleanLog(x) {
+    if (!x || !num(x.at) || !str(x.text)) return null;
+    return { at: x.at, who: str(x.who) ? x.who : '', whoName: typeof x.whoName === 'string' ? x.whoName : '', kind: str(x.kind) ? x.kind : '',
+      text: x.text, detail: Array.isArray(x.detail) ? x.detail.filter(str) : [] };
+  }
+  // One trip from storage or from a backup (backups from before trips existed are a bare trip with no name/status/log).
+  // Returns { trip, skipped } or null when the shape is wrong.
+  function cleanTrip(t, keepId) {
+    var norm = normalize(t); if (!norm) return null;
+    var d = norm.data;
+    d.id = keepId && str(t.id) ? t.id : newId('t_');
+    d.name = str(t.name) ? String(t.name).slice(0, 30) : '未命名旅程';
+    d.status = t.status === 'ended' ? 'ended' : 'open';
+    d.createdAt = num(t.createdAt) ? t.createdAt : Date.now();
+    d.endedAt = d.status === 'ended' && num(t.endedAt) ? t.endedAt : 0;
+    d.log = (Array.isArray(t.log) ? t.log : []).map(cleanLog).filter(Boolean);
+    return { trip: d, skipped: norm.skipped };
+  }
+  function tripMeta(t) {
+    return { id: t.id, name: t.name, status: t.status, createdAt: t.createdAt, endedAt: t.endedAt,
+      members: t.members.length, expenses: t.expenses.length,
+      totalTwd: t.expenses.reduce(function (s, e) { return s + expenseTwd(e); }, 0),
+      firstDay: t.days.length ? t.days[0].date : '', lastDay: t.days.length ? t.days[t.days.length - 1].date : '' };
+  }
+  function parseImport(text) {
+    var parsed;
+    try { parsed = JSON.parse(String(text || '').trim()); } catch (e) { return { ok: false, error: '這不是有效的備份內容（格式不對，可能沒有完整複製）。' }; }
+    var c = parsed && typeof parsed === 'object' ? cleanTrip(parsed, false) : null;
+    if (!c) return { ok: false, error: '備份內容裡找不到旅伴和帳目資料。' };
+    return { ok: true, trip: c.trip, skipped: c.skipped, named: str(parsed.name) };
+  }
+
+  // ---- change-log wording (names are copied into the entry, so the log still reads right after a rename/delete)
+  function nameIn(t, id) { for (var i = 0; i < t.members.length; i++) { if (t.members[i].id === id) return t.members[i].name; } return '（已刪除）'; }
+  function namesIn(t, ids) { return (ids || []).map(function (id) { return nameIn(t, id); }).join('、'); }
+  function expLine(t, e) { return '「' + e.title + '」' + fmtCur(e.amount, e.currency) + '（' + nameIn(t, e.payerId) + ' 付）'; }
+  function expFacts(t, e) {
+    var out = ['日期：' + fmtDate(e.date), '分攤：' + namesIn(t, e.participantIds)];
+    if (e.currency !== 'TWD') out.push('匯率：' + fmtRate(e.currency, e.rate));
+    if (e.note) out.push('備註：' + e.note);
+    return out;
+  }
+  function expDiff(t, a, b) {
+    var out = [];
+    function add(label, x, y) { if (x !== y) out.push(label + '：' + x + ' → ' + y); }
+    add('日期', fmtDate(a.date), fmtDate(b.date));
+    add('品項', a.title, b.title);
+    add('分類', a.category, b.category);
+    add('金額', fmtCur(a.amount, a.currency), fmtCur(b.amount, b.currency));
+    add('匯率', a.currency === 'TWD' ? '—' : fmtRateNum(a.rate), b.currency === 'TWD' ? '—' : fmtRateNum(b.rate));
+    add('誰付的', nameIn(t, a.payerId), nameIn(t, b.payerId));
+    add('分攤', namesIn(t, a.participantIds), namesIn(t, b.participantIds));
+    add('備註', a.note || '（空）', b.note || '（空）');
+    return out;
+  }
+
+  var Store = (function () {
+    var started = false;
+    var db = { current: '', trips: [] };     // everything saved on this device
+    var data = null;                         // the open trip (one of db.trips), or null on the trip list
+    var actor = function () { return ''; }; // member id of 「我是誰」 on this phone, for the change log
+    var migratedRaw = null;
+    var h = { onTrips: noop, onTrip: noop, onMembers: noop, onExpenses: noop, onDays: noop, onSettings: noop, onRates: noop, onCats: noop,
+      onLog: noop, onStatus: noop, onReady: noop };
+    function noop() {}
+    var ENDED = { ok: false, error: '這趟旅程已結束，只能查看' };
+
+    function emptyDb() { return { current: '', trips: [] }; }
+    function readDb() {
+      var raw = null, old = null;
+      try { raw = window.localStorage.getItem(DB_KEY); if (!raw) old = window.localStorage.getItem(STORE_KEY); }
+      catch (e) { h.onStatus({ message: '這個瀏覽器不允許存資料（可能是無痕模式），關掉頁面後記的帳會不見。' }); return emptyDb(); }
+      if (raw) {
+        try {
+          var p = JSON.parse(raw);
+          if (p && Array.isArray(p.trips)) {
+            var trips = [];
+            p.trips.forEach(function (t) { var c = cleanTrip(t, true); if (c) trips.push(c.trip); });
+            return { current: str(p.current) ? p.current : '', trips: trips };
+          }
+        } catch (e) { /* fall through */ }
+        // Unreadable: keep a copy instead of overwriting it, so nothing is lost for good.
+        try { window.localStorage.setItem(DB_KEY + '.broken.' + Date.now(), raw); } catch (e) { /* ignore */ }
+        h.onStatus({ message: '手機上的資料讀不出來，已另外保留一份原始內容，目前從空白開始。' });
+        return emptyDb();
+      }
+      if (old) {   // the earlier single-trip version on this phone becomes the first trip
+        var c = null; try { c = cleanTrip(JSON.parse(old), false); } catch (e) { /* ignore */ }
+        if (c) {
+          var t = c.trip;
+          t.name = '我的旅程';
+          t.log.push({ at: Date.now(), who: '', whoName: '', kind: 'trip', text: '從舊版資料轉入成這趟旅程', detail: [] });
+          var me = lsGet('expenses.me'); if (me) lsSet('expenses.me.' + t.id, me);
+          migratedRaw = old;
+          return { current: t.id, trips: [t] };
+        }
+      }
+      return emptyDb();
+    }
+    function save() {
+      try {
+        window.localStorage.setItem(DB_KEY, JSON.stringify({ app: 'trip-expenses', v: 3, savedAt: Date.now(), current: db.current, trips: db.trips }));
+        return true;
+      } catch (e) {
+        console.error('save failed', e);
+        h.onStatus({ message: '存檔失敗：手機空間不足，或瀏覽器不允許存資料。建議先匯出備份。' });
+        return false;
+      }
+    }
+    function pick(id) { for (var i = 0; i < db.trips.length; i++) { if (db.trips[i].id === id) return db.trips[i]; } return null; }
+    // every date used by an expense always has its day
+    function fixDays() {
+      if (!data) return;
+      var seen = {};
+      data.days.forEach(function (d) { seen[d.date] = 1; });
+      data.expenses.forEach(function (e) { if (!seen[e.date]) { seen[e.date] = 1; data.days.push({ date: e.date }); } });
+      data.days.sort(byDate);
+    }
+    function emit() {
+      var t = data || tripShell('');
+      h.onTrips(db.trips.map(tripMeta)); h.onTrip(data ? tripMeta(data) : null);
+      h.onMembers(cloneJson(t.members)); h.onExpenses(cloneJson(t.expenses)); h.onDays(cloneJson(t.days));
+      h.onSettings(cloneJson(t.settings)); h.onRates(cloneJson(t.rates)); h.onCats(cloneJson(t.cats)); h.onLog(cloneJson(t.log));
+    }
+    function commit() { fixDays(); var ok = save(); emit(); return ok; }
+    function findIndex(list, id) { for (var i = 0; i < list.length; i++) { if (list[i].id === id) return i; } return -1; }
+    function canWrite() { return !!data && data.status === 'open'; }
+    function log(kind, text, detail, noActor) {
+      if (!data) return;
+      var who = noActor ? '' : (actor() || ''), whoName = who ? nameIn(data, who) : '';
+      data.log.push({ at: Date.now(), who: who, whoName: whoName === '（已刪除）' ? '' : whoName, kind: kind, text: text, detail: detail || [] });
+    }
+
+    return {
+      kind: 'local',
+      setActor: function (fn) { actor = fn; },
+      start: function (handlers) {
+        Object.keys(handlers).forEach(function (k) { h[k] = handlers[k]; });
+        if (started) return; started = true;
+        db = readDb(); data = pick(db.current);
+        if (migratedRaw && save()) {   // the old single-trip entry is kept under another name, never deleted outright
+          try { window.localStorage.setItem(STORE_KEY + '.migrated', migratedRaw); window.localStorage.removeItem(STORE_KEY); } catch (e) { /* ignore */ }
+        }
+        fixDays();
+        // ask the browser not to clear this page's data when space runs low (ignored where unsupported)
+        try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(noop); } catch (e) { /* ignore */ }
+        // the same page open in another tab saved something: pick it up, staying on this tab's trip
+        window.addEventListener('storage', function (e) {
+          if (e.key !== DB_KEY) return;
+          var cur = data ? data.id : '';
+          db = readDb(); data = pick(cur); fixDays(); emit();
+        });
+        emit(); h.onReady();
+      },
+
+      // ---- trips
+      createTrip: function (name) {
+        var t = tripShell(String(name).slice(0, 30));
+        db.trips.push(t); db.current = t.id; data = t;
+        log('trip', '建立旅程「' + t.name + '」', [], true);
+        commit(); return t.id;
+      },
+      switchTrip: function (id) { var t = pick(id); if (!t) return false; db.current = id; data = t; commit(); return true; },
+      renameTrip: function (name) {
+        if (!data || !str(name)) return;
+        name = String(name).slice(0, 30); if (name === data.name) return;
+        log('trip', '旅程改名「' + data.name + '」→「' + name + '」'); data.name = name; commit();
+      },
+      endTrip: function () {
+        if (!data || data.status === 'ended') return;
+        data.status = 'ended'; data.endedAt = Date.now();
+        log('trip', '結束旅程（之後只能查看）'); commit();
+      },
+      reopenTrip: function () {
+        if (!data || data.status === 'open') return;
+        data.status = 'open'; data.endedAt = 0;
+        log('trip', '重新開啟旅程'); commit();
+      },
+      deleteTrip: function (id) {
+        var i = findIndex(db.trips, id); if (i < 0) return;
+        db.trips.splice(i, 1);
+        if (data && data.id === id) { data = null; db.current = ''; }
+        try { window.localStorage.removeItem('expenses.me.' + id); } catch (e) { /* ignore */ }
+        commit();
+      },
+
+      // ---- inside the open trip (refused once the trip has ended)
+      addMember: function (name) {
+        if (!canWrite()) return null;
+        var order = data.members.reduce(function (m, x) { return Math.max(m, x.order || 0); }, 0) + 1;
+        var id = newId('m_'); data.members.push({ id: id, name: name, order: order });
+        log('member', '新增旅伴「' + name + '」'); commit(); return id;
+      },
+      updateMember: function (id, patch) {
+        if (!canWrite()) return;
+        var i = findIndex(data.members, id); if (i < 0) return;
+        if (str(patch.name) && patch.name !== data.members[i].name) {
+          log('member', '旅伴改名「' + data.members[i].name + '」→「' + patch.name + '」');
+          data.members[i].name = patch.name;
+        }
+        commit();
+      },
+      deleteMember: function (id) {
+        if (!canWrite()) return;
+        var i = findIndex(data.members, id); if (i < 0) return;
+        log('member', '刪除旅伴「' + data.members[i].name + '」');
+        data.members.splice(i, 1); commit();
+      },
+      addExpense: function (obj) {
+        if (!canWrite()) return null;
+        var e = cleanExpense(Object.assign({}, cloneJson(obj), { id: newId('e_'), by: actor() || '' }));
+        if (!e) return null;
+        data.expenses.push(e);
+        log('expense', '新增帳目' + expLine(data, e), expFacts(data, e));
+        commit(); return e.id;
+      },
+      setExpense: function (id, obj) {
+        if (!canWrite()) return;
+        var i = findIndex(data.expenses, id), old = i > -1 ? data.expenses[i] : null;
+        var e = cleanExpense(Object.assign({}, cloneJson(obj), { id: id, by: old ? old.by : (actor() || '') })); if (!e) return;
+        if (old) {
+          var diff = expDiff(data, old, e);
+          if (diff.length) log('expense', '修改帳目「' + e.title + '」', diff);
+          data.expenses[i] = e;
+        } else data.expenses.push(e);
+        commit();
+      },
+      deleteExpense: function (id) {
+        if (!canWrite()) return;
+        var i = findIndex(data.expenses, id); if (i < 0) return;
+        var e = data.expenses[i];
+        log('expense', '刪除帳目' + expLine(data, e), expFacts(data, e));
+        data.expenses.splice(i, 1); commit();
+      },
+      addDay: function (date) {
+        if (!canWrite()) return ENDED;
+        if (!isDateStr(date)) return { ok: false, error: '請選一個日期' };
+        if (data.days.some(function (d) { return d.date === date; })) return { ok: false, error: '這一天已經有了' };
+        data.days.push({ date: date }); log('day', '新增日期 ' + fmtDate(date)); commit(); return { ok: true };
+      },
+      // Changing a day's date moves all of its expenses with it
+      moveDay: function (oldDate, newDate) {
+        if (!canWrite()) return ENDED;
+        if (!isDateStr(newDate)) return { ok: false, error: '請選一個日期' };
+        if (oldDate === newDate) return { ok: true };
+        if (data.days.some(function (d) { return d.date === newDate; })) return { ok: false, error: '這一天已經有了' };
+        var n = 0;
+        data.days.forEach(function (d) { if (d.date === oldDate) d.date = newDate; });
+        data.expenses.forEach(function (e) { if (e.date === oldDate) { e.date = newDate; n++; } });
+        log('day', '日期 ' + fmtDate(oldDate) + ' 改成 ' + fmtDate(newDate) + (n ? '（' + n + ' 筆帳目一起改）' : ''));
+        commit(); return { ok: true };
+      },
+      // Deletes the day together with every expense on it; the screen asks first when there are any
+      deleteDay: function (date) {
+        if (!canWrite()) return ENDED;
+        var gone = data.expenses.filter(function (e) { return e.date === date; });
+        log('day', '刪除日期 ' + fmtDate(date) + (gone.length ? '，連同當天 ' + gone.length + ' 筆帳目' : ''), gone.map(function (e) { return expLine(data, e); }));
+        data.days = data.days.filter(function (d) { return d.date !== date; });
+        data.expenses = data.expenses.filter(function (e) { return e.date !== date; });
+        commit(); return { ok: true };
+      },
+      saveSettings: function (patch) {
+        if (!canWrite()) return;
+        if (num(patch.rate) && patch.rate > 0) data.settings.rate = patch.rate;
+        if (Array.isArray(patch.currencies)) {
+          data.settings.currencies = patch.currencies.filter(function (c, i, a) { return isCurCode(c) && c !== 'TWD' && a.indexOf(c) === i; });
+          var dc = data.settings.currency;                 // a removed currency can't stay the default
+          if (dc && dc !== 'TWD' && data.settings.currencies.indexOf(dc) < 0) delete data.settings.currency;
+        }
+        // default currency for new expenses; '' = not chosen (falls back to TWD)
+        if ('currency' in patch) { if (isCurCode(patch.currency)) data.settings.currency = patch.currency; else delete data.settings.currency; }
+        commit();
+      },
+      // list: [{ currency, rate }] saved together (one fetch fills every picked currency)
+      addRates: function (list, source) {
+        if (!canWrite()) return;
+        var now = Date.now();
+        list.forEach(function (x) { data.rates.push({ id: newId('r_'), currency: x.currency, rate: x.rate, fetchedAt: now, source: source || '手動輸入' }); });
+        commit();
+      },
+      addRate: function (rate, source, currency) {
+        if (!canWrite()) return null;
+        var id = newId('r_');
+        data.rates.push({ id: id, currency: currency || 'JPY', rate: rate, fetchedAt: Date.now(), source: source || '手動輸入' }); commit();
+        return id;
+      },
+      addCat: function (name) {
+        if (!canWrite()) return;
+        var order = data.cats.reduce(function (m, x) { return Math.max(m, x.order); }, 0) + 1;
+        data.cats.push({ id: newId('c_'), name: name, order: order }); commit();
+      },
+      renameCat: function (id, oldName, newName) {
+        if (!canWrite()) return;
+        var i = findIndex(data.cats, id); if (i < 0) return;
+        data.cats[i].name = newName;
+        data.expenses.forEach(function (e) { if (e.category === oldName) e.category = newName; });
+        commit();
+      },
+      deleteCat: function (id) { if (!canWrite()) return; var i = findIndex(data.cats, id); if (i > -1) { data.cats.splice(i, 1); commit(); } },
+      deleteRate: function (id) { if (!canWrite()) return; var i = findIndex(data.rates, id); if (i > -1) { data.rates.splice(i, 1); commit(); } },
+
+      // ---- backups: one trip per backup
+      exportJson: function () {
+        if (!data) return '';
+        return JSON.stringify({ app: 'trip-expenses', v: 3, kind: 'trip', exportedAt: new Date().toISOString(), name: data.name, status: data.status,
+          createdAt: data.createdAt, endedAt: data.endedAt, members: data.members, days: data.days, expenses: data.expenses,
+          settings: data.settings, rates: data.rates, cats: data.cats, log: data.log }, null, 1);
+      },
+      // Checks a backup without changing anything. Returns { ok, error } or { ok, name, members, expenses, days, skipped }
+      previewImport: function (text) {
+        var r = parseImport(text);
+        return r.ok ? { ok: true, name: r.named ? r.trip.name : '', members: r.trip.members.length, expenses: r.trip.expenses.length, days: r.trip.days.length, skipped: r.skipped } : r;
+      },
+      // Adds the backup as a new trip (never touches the others) and opens it
+      importJson: function (text) {
+        var r = parseImport(text);
+        if (!r.ok) return r;
+        var t = r.trip;
+        if (!r.named) t.name = '匯入的旅程';
+        if (db.trips.some(function (x) { return x.name === t.name; })) t.name = (t.name + '（匯入）').slice(0, 30);
+        db.trips.push(t); db.current = t.id; data = t;
+        log('trip', '從備份匯入這趟旅程', [], true);
+        if (!commit()) return { ok: false, error: '存檔失敗：手機空間不足，或瀏覽器不允許存資料。' };
+        return { ok: true, name: t.name, members: t.members.length, expenses: t.expenses.length, days: t.days.length, skipped: r.skipped };
+      }
+    };
+  })();
+
+  // ------------------------------------------------------------------ views
+  function membersCard(asAcc) {
+    var rows = state.members.map(function (m) {
+      if (state.ro) return '<div class="mrow"><span>' + esc(m.name) + '</span></div>';
+      return '<div class="mrow"><span>' + esc(m.name) + '</span><span class="row"><button class="btn ghost small" data-rename="' + m.id + '">改名</button><button class="btn danger small" data-del-member="' + m.id + '">刪除</button></span></div>';
+    }).join('');
+    var body = (rows || '<div class="muted">還沒有旅伴，先在下面新增每一位一起旅行的人。</div>') + (state.ro ? '' :
+      '<div class="row" style="margin-top:10px"><input type="text" id="newMember" placeholder="姓名或稱呼（例如：爸爸）" maxlength="12"><button class="btn" data-add-member>新增</button></div>');
+    return asAcc ? setAcc('members', '旅伴', body) : '<div class="card"><h3>旅伴</h3>' + body + '</div>';
+  }
+  function viewOnboarding() {
+    return '<div class="card"><h3>先新增旅伴</h3><div class="muted">輸入每位一起旅行的人。之後每一筆帳都可以選「誰付的」和「誰要分攤」，系統會自動算出誰欠誰。</div></div>' + membersCard();
+  }
+  function expRow(e) {
+    var n = (e.participantIds || []).length;
+    var who = n === state.members.length ? '全員分攤' : n + ' 人分攤';
+    var main = e.currency === 'TWD' ? fmtTwd(e.amount) : fmtCur(e.amount, e.currency);
+    var sub = e.currency !== 'TWD' ? '<div class="m">≈ ' + fmtTwd(expenseTwd(e)) + '</div>' : '';
+    return '<button class="exp" data-edit="' + e.id + '"><div class="l"><div class="t">' + esc(e.title) + '</div>' +
+      '<div class="m">' + esc(e.category) + ' · ' + esc(memberName(e.payerId)) + ' 付 · ' + who + '</div></div>' +
+      (e.note ? '<div class="n">' + esc(e.note) + '</div>' : '') + '<div class="r"><div class="a">' + main + '</div>' + sub + '</div></button>';
+  }
+  // ---- accordion (how-to card and each day) ----
+  function accClosedSet() { try { var a = JSON.parse(lsGet('expenses.accClosed') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function isAccClosed(id) { return accClosedSet().indexOf(id) > -1; }
+  function setAccClosed(id, closed) {
+    var set = accClosedSet().filter(function (x) { return x !== id; });
+    if (closed) set.push(id);
+    lsSet('expenses.accClosed', JSON.stringify(set));
+  }
+  function accHtml(id, headInner, actions, body, cls) {
+    var closed = isAccClosed(id);
+    return '<div class="acc' + (closed ? '' : ' open') + (cls ? ' ' + cls : '') + '" data-acc="' + esc(id) + '">' +
+      '<div class="acc-head"><button class="acc-toggle" data-acc-toggle aria-expanded="' + (closed ? 'false' : 'true') + '"><span class="chev">▾</span>' + headInner + '</button>' + (actions || '') + '</div>' +
+      '<div class="acc-body" style="max-height:' + (closed ? '0' : 'none') + '"><div class="acc-inner">' + body + '</div></div></div>';
+  }
+  function toggleAcc(card) {
+    if (!card) return;
+    var id = card.getAttribute('data-acc'), body = card.querySelector('.acc-body'), btn = card.querySelector('[data-acc-toggle]');
+    var open = !card.classList.contains('open');
+    card.classList.toggle('open', open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    setAccClosed(id, !open);
+    if (open) { body.style.maxHeight = body.scrollHeight + 'px'; setTimeout(function () { if (card.classList.contains('open')) body.style.maxHeight = 'none'; }, 280); }
+    else { body.style.maxHeight = body.scrollHeight + 'px'; void body.offsetHeight; body.style.maxHeight = '0px'; }
+  }
+
+  // a settings section as a collapsible card (open/closed is remembered on this phone, like the day cards)
+  function setAcc(id, title, body) {
+    return accHtml('set:' + id, '<span class="acc-text"><span class="acc-title">' + esc(title) + '</span></span>', '', body, 'card');
+  }
+
+  function howtoCard() {
+    return accHtml('howto', '<span class="acc-text"><span class="acc-title">怎麼用</span></span>', '',
+      '<ol class="steps">' +
+        '<li>每趟旅程分開記。按右上角「切換旅程」可以開新旅程，或切到別趟</li>' +
+        '<li>先到「設定」新增旅伴，並在「幣別」選好這趟會用到的外幣；按右下角「更新匯率」會一次抓齊，記帳時從清單挑。資料只存在這支手機，記得常到「設定」匯出備份</li>' +
+        '<li>按右下角「<b>＋ 新的一天</b>」新增旅行的日期，一天一天加。每一天是一個大項目，可以收合</li>' +
+        '<li>在某一天右邊按「＋」，或按右下角「＋ 記一筆」：填金額，選<b>誰付的</b>、<b>誰要分攤</b>。日期直接從已新增的天數裡選</li>' +
+        '<li>「結算」會算出每個人該收或該付多少，並列出怎麼轉帳最省事</li>' +
+        '<li>「日誌」會記下每一次新增、修改、刪除，誰改了什麼都查得到</li>' +
+        '<li>旅程結束、分完帳後，到「設定 → 這趟旅程」按「結束旅程」，之後就只能查看</li></ol>', 'card');
+  }
+  function dayCard(date, list) {
+    var total = list.reduce(function (sum, e) { return sum + expenseTwd(e); }, 0);
+    var head = '<span class="acc-text"><span class="acc-title">' + esc(fmtDate(date)) + '</span><span class="acc-sub">' + list.length + ' 筆 · ' + fmtTwd(total) + '</span></span>';
+    var actions = state.ro ? '' : '<button class="btn small" data-day-add="' + date + '" aria-label="在這天記一筆">＋</button><button class="btn ghost small" data-day-menu="' + date + '" aria-label="這天的選項">⋯</button>';
+    var body = list.length ? list.map(expRow).join('') : '<div class="empty" style="padding:10px 0 14px">' + (state.ro ? '這天沒有帳目' : '這天還沒有帳目，按上面的「＋」記一筆') + '</div>';
+    return accHtml('day:' + date, head, actions, body, 'dayacc');
+  }
+  function viewList() {
+    if (!state.members.length) return howtoCard() + viewOnboarding();
+    var exps = sortedExpenses();
+    var total = exps.reduce(function (sum, e) { return sum + expenseTwd(e); }, 0);
+    var html = howtoCard() + '<div class="card"><div class="muted">目前總花費（換算台幣）</div><div class="big">' + fmtTwd(total) + '</div><div class="muted">共 ' + state.days.length + ' 天、' + exps.length + ' 筆</div></div>';
+    if (!state.days.length) return html + '<div class="empty">還沒有任何一天。先按右下角「＋ 新的一天」，再開始記帳</div>';
+    var byDate = {};
+    exps.forEach(function (e) { (byDate[e.date] = byDate[e.date] || []).push(e); });
+    state.days.slice().reverse().forEach(function (d) { html += dayCard(d, byDate[d] || []); });
+    return html;
+  }
+  function viewSettle() {
+    if (!state.members.length) return viewOnboarding();
+    var bal = computeBalances(state.expenses, state.members);
+    var rows = state.members.map(function (m) {
+      var b = bal[m.id]; var net = Math.round(b.net);
+      var cls = net > 0 ? 'pos' : net < 0 ? 'neg' : '';
+      var txt = net > 0 ? '應收 ' + fmtTwd(net) : net < 0 ? '應付 ' + fmtTwd(-net) : '打平';
+      return '<tr><td>' + esc(m.name) + '</td><td>' + fmtTwd(b.paid) + '</td><td>' + fmtTwd(b.owed) + '</td><td class="' + cls + '">' + txt + '</td></tr>';
+    }).join('');
+    var xf = settlements(bal);
+    var xfHtml = xf.length
+      ? xf.map(function (t) { return '<div class="xfer"><span><b>' + esc(memberName(t.from)) + '</b> 付給 <b>' + esc(memberName(t.to)) + '</b></span><b>' + fmtTwd(t.amount) + '</b></div>'; }).join('')
+      : '<div class="empty" style="padding:14px 0 4px">目前不需要互相轉帳</div>';
+    return '<div class="card"><h3>每個人的收支（台幣）</h3><table class="bal"><tr><th>旅伴</th><th>已付</th><th>應分攤</th><th>結果</th></tr>' + rows + '</table></div>' +
+      '<div class="card"><h3>怎麼轉帳最省事</h3>' + xfHtml +
+      '<div class="muted" style="margin-top:10px">每筆帳都用記帳當下鎖定的匯率換成台幣。轉帳金額四捨五入到整數，可能有 NT$1～2 的誤差。</div></div>';
+  }
+  function viewSettings() {
+    var meOpts = '<option value="">（不指定）</option>' + state.members.map(function (m) {
+      return '<option value="' + m.id + '"' + (getMe() === m.id ? ' selected' : '') + '>' + esc(m.name) + '</option>';
+    }).join('');
+    return tripCard() + membersCard(true) +
+      setAcc('me', '我是誰', '<div class="muted">這支手機記帳時，「誰付的」會預設成這個人，日誌也會記下是這個人改的（只存在這支手機，每趟旅程分開設定）。</div><div style="margin-top:8px"><select id="meSelect">' + meOpts + '</select></div>') +
+      setAcc('data', '資料儲存（只存在這支手機）', '<div class="muted">資料只存在這支手機的這個瀏覽器裡，不會上傳到任何地方，沒有網路也能記帳。換手機、換瀏覽器、清除瀏覽器資料或用無痕模式，資料都會不見，請記得常匯出備份。要給家人看，可以匯出這趟旅程傳給對方，對方在「切換旅程」頁匯入。</div>' +
+      '<div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn ghost small" data-export>匯出這趟旅程</button></div>') +
+      curCard() +
+      rateCard();
+  }
+  function tripCard() {
+    var t = state.trip;
+    var st = t.status === 'ended' ? '已於 ' + fmtMD(t.endedAt) + ' 結束，現在只能查看' : '進行中';
+    return setAcc('trip', '這趟旅程', '<div class="mrow"><span><b>' + esc(t.name) + '</b><span class="muted" style="display:block">' + st + '</span></span>' +
+      '<span class="row"><button class="btn ghost small" data-trip-rename>改名</button></span></div>' +
+      '<div class="muted" style="margin-top:8px">分完帳後按「結束旅程」：帳目、旅伴、日期都不能再新增或修改，只能查看明細、結算和日誌。需要的話可以重新開啟。</div>' +
+      '<div class="row" style="margin-top:10px;flex-wrap:wrap">' +
+      (t.status === 'ended' ? '<button class="btn ghost small" data-trip-reopen>重新開啟</button>' : '<button class="btn small" data-trip-end>結束旅程</button>') +
+      '<button class="btn danger small" data-trip-del>刪除這趟旅程</button></div>');
+  }
+  // currencies for this trip + the default one for new expenses (shown just above the rate records)
+  function curCard() {
+    var chips = '<span class="chip on">' + esc(curLabel('TWD')) + '</span>' + state.curs.map(function (c) {
+      if (state.ro) return '<span class="chip on">' + esc(curLabel(c)) + '</span>';
+      return '<button type="button" class="chip on" data-cur-remove="' + c + '">' + esc(curLabel(c)) + '　✕</button>';
+    }).join('') + (state.ro ? '' : '<button type="button" class="chip" data-cur-add>＋ 新增幣別</button>');
+    var opts = '<option value="">不指定（台幣）</option>' + ['TWD'].concat(state.curs).map(function (c) {
+      return '<option value="' + c + '"' + (state.defaultCur === c ? ' selected' : '') + '>' + esc(curLabel(c)) + '</option>';
+    }).join('');
+    return setAcc('cur', '幣別', '<div class="muted">這趟會用到的幣別。記帳時只會出現這幾個，台幣一定有。點一下可以移除，已經記的帳不受影響。</div>' +
+      '<div style="margin-top:10px">' + chips + '</div>' +
+      '<div class="muted" style="margin-top:8px"><b>預設幣別</b>：按「＋ 記一筆」時先選好這個，不指定就用台幣。</div>' +
+      '<div style="margin-top:8px"><select id="curSelect"' + (state.ro ? ' disabled' : '') + '>' + opts + '</select></div>');
+  }
+  function rateCard() {
+    var curs = state.curs.slice();
+    state.rates.forEach(function (r) { if (curs.indexOf(r.currency) < 0) curs.push(r.currency); });   // removed but still has records
+    var body = '<div class="muted">按右下角的「更新匯率」會一次抓齊每個外幣對台幣的匯率，不會自動更新。每次抓到的匯率會存成一筆紀錄，記帳時可以挑要用哪一筆。</div>';
+    if (!curs.length) body += '<div class="muted" style="margin-top:12px">目前只用台幣，不需要匯率。要記外幣，先在上面「幣別」新增。</div>';
+    curs.forEach(function (c) {
+      var rows = sortedRates(c).map(function (r) {
+        return '<div class="mrow"><span><b>' + fmtMD(r.fetchedAt) + '</b>　' + esc(fmtRate(c, r.rate)) + '<span class="muted" style="display:block;font-size:12px">' + esc(r.source) + '　' + fmtHM(r.fetchedAt) + '</span></span>' +
+          (state.ro ? '' : '<span class="row"><button class="btn danger small" data-del-rate="' + r.id + '">刪除</button></span>') + '</div>';
+      }).join('');
+      body += '<div class="rgroup"><div class="rhead"><b>' + esc(curLabel(c)) + '</b>' + (state.ro ? '' : '<button class="btn ghost small" data-add-rate-manual="' + c + '">手動輸入</button>') + '</div>' +
+        (rows || '<div class="muted" style="padding:6px 0">還沒有匯率紀錄。</div>') + '</div>';
+    });
+    return setAcc('rates', '匯率紀錄', body);
+  }
+  // Picker over every ISO currency. In settings it toggles several; from the form (single) it adds one and returns it.
+  function openCurPicker(single, onPick) {
+    openDialog('<p><b>' + (single ? '選擇幣別' : '新增這趟用到的幣別') + '</b></p><input type="text" id="curSearch" placeholder="搜尋：韓、泰、美金、USD…" autocomplete="off">' +
+      '<div class="curlist" id="curList"></div><div class="row" style="margin-top:12px"><button class="btn" style="flex:1" data-no>' + (single ? '取消' : '完成') + '</button></div>', function (w, close) {
+      var inp = w.querySelector('#curSearch'), list = w.querySelector('#curList');
+      function row(c) {
+        var on = state.curs.indexOf(c) > -1;
+        return '<button type="button" class="currow' + (on ? ' on' : '') + '" data-pick="' + c + '"><span>' + esc(curName(c)) + '</span><span class="cc">' + c + (on ? '　✓' : '') + '</span></button>';
+      }
+      function hay(c) { return (c + ' ' + curName(c) + ' ' + curNameEn(c) + ' ' + (CUR_ALIAS[c] || '')).toLowerCase(); }
+      function render() {
+        var q = inp.value.trim().toLowerCase(), html = '';
+        if (!q) {
+          html = '<div class="curhead">常用</div>' + CUR_PINNED.map(row).join('') + '<div class="curhead">其他熱門</div>' + CUR_COMMON.map(row).join('') +
+            '<div class="curhead">全部（依英文代號）</div>' + CUR_ALL.filter(function (c) { return CUR_PINNED.indexOf(c) < 0 && CUR_COMMON.indexOf(c) < 0; }).map(row).join('');
+        } else {
+          var hits = CUR_PINNED.concat(CUR_COMMON, CUR_ALL).filter(function (c, i, a) { return a.indexOf(c) === i && hay(c).indexOf(q) > -1; });
+          html = hits.map(row).join('') || '<div class="muted" style="padding:12px 0">找不到。試試英文代號（例如 USD）或國家名稱。</div>';
+        }
+        list.innerHTML = html;
+      }
+      inp.addEventListener('input', render);
+      w.querySelector('[data-no]').addEventListener('click', close);
+      list.addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('[data-pick]') : null; if (!b) return;
+        var c = b.getAttribute('data-pick'), curs = state.curs.slice(), i = curs.indexOf(c);
+        if (single) {
+          if (i < 0) { curs.push(c); Store.saveSettings({ currencies: curs }); }
+          close(); if (onPick) onPick(c); return;
+        }
+        if (i > -1) curs.splice(i, 1); else curs.push(c);
+        Store.saveSettings({ currencies: curs });
+        var top = list.scrollTop; render(); list.scrollTop = top;
+      });
+      render();
+    });
+  }
+  function removeCur(c) {
+    var n = state.expenses.filter(function (e) { return e.currency === c; }).length;
+    confirmBox('要把「' + curLabel(c) + '」從這趟的幣別移除嗎？' + (n ? '已經記的 ' + n + ' 筆帳不受影響。' : ''), '移除', function () {
+      Store.saveSettings({ currencies: state.curs.filter(function (x) { return x !== c; }) });
+    });
+  }
+
+  function viewTrips() {
+    var list = state.trips.slice().sort(function (a, b) {
+      if (a.status !== b.status) return a.status === 'open' ? -1 : 1;
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
+    var cards = list.map(function (t) {
+      var range = t.firstDay ? fmtShort(t.firstDay) + (t.lastDay !== t.firstDay ? '–' + fmtShort(t.lastDay) : '') + ' · ' : '';
+      var tag = t.status === 'ended' ? '<span class="tag gray">已結束</span>' : '<span class="tag ok">進行中</span>';
+      return '<button class="trip' + (state.trip && state.trip.id === t.id ? ' cur' : '') + '" data-trip-open="' + t.id + '"><div class="tn">' + esc(t.name) + tag + '</div>' +
+        '<div class="ts">' + range + t.members + ' 位旅伴 · ' + t.expenses + ' 筆 · ' + fmtTwd(t.totalTwd) + '</div></button>';
+    }).join('');
+    return '<div class="card"><h3>開新旅程</h3><div class="muted">每趟旅程的旅伴、帳目、幣別和日誌都分開存放，互不影響。</div>' +
+      '<div class="row" style="margin-top:10px"><input type="text" id="newTrip" maxlength="30" placeholder="例如：2026 首爾"><button class="btn" data-trip-new>建立</button></div></div>' +
+      (cards ? '<div class="dayhead">所有旅程</div>' + cards : '<div class="empty">還沒有旅程，先在上面建立第一趟。</div>') +
+      '<div class="card" style="margin-top:14px"><h3>從備份匯入</h3><div class="muted">貼上自己或別人匯出的旅程備份，會新增成一趟旅程，不會動到現有的旅程。</div>' +
+      '<div style="margin-top:10px"><button class="btn ghost small" data-import>匯入備份</button></div></div>';
+  }
+  function viewLog() {
+    var items = state.log.slice().reverse();
+    var html = '<div class="card"><h3>變動日誌</h3><div class="muted">這趟旅程裡帳目、旅伴、日期的每次新增、修改、刪除，以及結束或重新開啟旅程，都會自動記在這裡，不能修改或刪除。「誰」是那支手機在「設定 → 我是誰」選的人。</div></div>';
+    if (!items.length) return html + '<div class="empty">還沒有任何紀錄。</div>';
+    var lastDay = '';
+    items.forEach(function (x) {
+      var day = isoOf(x.at);
+      if (day !== lastDay) { html += '<div class="logday">' + esc(fmtDate(day)) + '</div>'; lastDay = day; }
+      html += '<div class="logrow"><div class="lh">' + fmtHM(x.at) + '　' + esc(x.whoName || '未指定是誰') + '</div><div class="lt">' + esc(x.text) + '</div>' +
+        (x.detail.length ? '<div class="ld">' + x.detail.map(esc).join('<br>') + '</div>' : '') + '</div>';
+    });
+    return html;
+  }
+
+  // ------------------------------------------------------------------ render
+  function viewHasFocusedInput() {
+    var a = root.activeElement;
+    return !!(a && (a.tagName === 'INPUT' || a.tagName === 'SELECT') && $('view').contains(a));
+  }
+  function renderBanner() {
+    $('banner').innerHTML = state.storageMessage ? '<div>' + esc(state.storageMessage) + '</div>' : '';
+  }
+  function onTripList() { return state.screen === 'trips' || !state.trip; }
+  // header, and which floating buttons/tabs show: none on the trip list; tabs only (view-only) on an ended trip
+  function renderChrome() {
+    var list = onTripList(), shell = root.querySelector('.root');
+    shell.classList.toggle('notrip', list); shell.classList.toggle('ro', !list && state.ro);
+    $('topTitle').textContent = list ? '所有旅程' : state.trip.name;
+    var b = $('tripBtn'); b.textContent = list ? '返回' : '切換旅程'; b.style.display = list && !state.trip ? 'none' : '';
+    $('topSub').textContent = list ? '每趟旅程分開記帳，資料只存在這支手機'
+      : state.ro ? '已於 ' + fmtMD(state.trip.endedAt) + ' 結束，只能查看' : '進行中 · 誰付了多少、誰欠誰，一起算清楚';
+  }
+  function renderTabs() {
+    var T = [['list', '明細'], ['settle', '結算'], ['log', '日誌'], ['settings', '設定']];
+    $('tabs').innerHTML = T.map(function (t) {
+      return '<button data-tab="' + t[0] + '" class="' + (state.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
+    }).join('');
+  }
+  function renderView(force) {
+    if (!force && viewHasFocusedInput()) { renderPending = true; return; }
+    renderPending = false;
+    var html = state.loading ? '<div class="card"><div class="muted">正在讀取資料…</div></div>'
+      : onTripList() ? viewTrips()
+      : state.tab === 'settle' ? viewSettle() : state.tab === 'log' ? viewLog() : state.tab === 'settings' ? viewSettings() : viewList();
+    $('view').innerHTML = html;
+  }
+  function renderAll() { renderBanner(); renderChrome(); renderTabs(); renderView(); }
+
+  // ------------------------------------------------------------------ data actions
+  function addMember(name) {
+    name = String(name || '').trim(); if (!name) return false;
+    if (state.members.some(function (m) { return m.name === name; })) { toast('已經有「' + name + '」了'); return false; }
+    Store.addMember(name); return true;
+  }
+  function memberInUse(id) {
+    return state.expenses.some(function (e) { return e.payerId === id || (e.participantIds || []).indexOf(id) > -1; });
+  }
+  function deleteMember(id) {
+    if (memberInUse(id)) { toast('已有帳目用到「' + memberName(id) + '」，無法刪除（可以改名）'); return; }
+    confirmBox('確定要刪除旅伴「' + memberName(id) + '」嗎？', '刪除', function () { Store.deleteMember(id); });
+  }
+  function renameMember(id) {
+    askText('旅伴名稱', memberName(id), function (v) { Store.updateMember(id, { name: v }); });
+  }
+  // Manual-trigger only: nothing fetches on a schedule or on page load. Source: open.er-api.com (free, no key,
+  // daily-updated). Each successful fetch becomes a new entry in the rate history, it never overwrites one.
+  function setRateFabState(fetching) {
+    var b = $('fabRate'); if (!b) return;
+    b.disabled = !!fetching;
+    b.textContent = fetching ? '更新中…' : '⟳ 更新匯率';
+  }
+  function fetchRateNow() {
+    if (state.rateFetching) return;
+    if (!state.curs.length) { toast('目前只用台幣。要記外幣，先到「設定 → 幣別」新增'); return; }
+    state.rateFetching = true; setRateFabState(true);
+    // base TWD: the reply has "1 TWD = x units" for every currency, so one request covers all of them
+    fetch('https://open.er-api.com/v6/latest/TWD')
+      .then(function (res) { if (!res.ok) throw new Error('http-' + res.status); return res.json(); })
+      .then(function (j) {
+        if (!j || j.result !== 'success' || !j.rates) throw new Error('bad-data');
+        var got = [], miss = [];
+        state.curs.forEach(function (c) { var x = j.rates[c]; if (x > 0) got.push({ currency: c, rate: Number((1 / x).toPrecision(6)) }); else miss.push(c); });
+        if (!got.length) throw new Error('none');
+        Store.addRates(got, 'open.er-api.com');
+        toast((got.length === 1 ? '已抓取匯率 ' + fmtRate(got[0].currency, got[0].rate) : '已更新 ' + got.length + ' 種幣別的匯率') +
+          (miss.length ? '；' + miss.map(curName).join('、') + ' 抓不到，請手動輸入' : ''));
+      })
+      .catch(function () { toast('抓取匯率失敗，請檢查網路，或手動輸入'); })
+      .then(function () { state.rateFetching = false; setRateFabState(false); });
+  }
+  function addRateManual(cur) {
+    askText('手動輸入匯率（1 ' + curName(cur) + ' = ? 台幣）', '', function (v) {
+      var r = parseFloat(v);
+      if (!(r > 0)) { toast('請輸入大於 0 的數字'); return; }
+      Store.addRate(r, '手動輸入', cur);
+    });
+  }
+  function deleteRate(id) {
+    confirmBox('確定要刪除這筆匯率紀錄嗎？已經用到它的帳目不受影響。', '刪除', function () { Store.deleteRate(id); });
+  }
+
+  function copyText(text, ta) {
+    function legacy() { try { ta.focus(); ta.select(); ta.setSelectionRange(0, text.length); return !!document.execCommand('copy'); } catch (e) { return false; } }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return legacy(); });
+    }
+    return Promise.resolve(legacy());
+  }
+  function canDownload() { return !!(window.Blob && window.URL && window.URL.createObjectURL); }
+  function downloadText(name, text) {
+    var url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    var a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+  }
+  function openExport() {
+    var json = Store.exportJson();
+    openDialog('<p><b>匯出備份</b></p><textarea id="bkText" readonly rows="7">' + esc(json) + '</textarea>' +
+      '<div class="hint">複製後貼到備忘錄，或傳給自己保存。之後可以用「匯入備份」還原。</div>' +
+      '<div class="row" style="margin-top:12px"><button class="btn ghost" style="flex:1" data-close>關閉</button><button class="btn" style="flex:1" data-copy>複製</button></div>' +
+      (canDownload() ? '<button class="btn ghost" style="width:100%;margin-top:8px" data-download>下載成檔案</button>' : ''),
+      function (w, close) {
+        var ta = w.querySelector('#bkText');
+        w.querySelector('[data-close]').addEventListener('click', close);
+        w.querySelector('[data-copy]').addEventListener('click', function () {
+          copyText(json, ta).then(function (ok) { toast(ok ? '已複製' : '請長按文字框，自己選取並複製'); });
+        });
+        var dl = w.querySelector('[data-download]');
+        if (dl) dl.addEventListener('click', function () {
+          var d = new Date(); var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+          downloadText('trip-' + state.trip.name.replace(/[\\/:*?"<>|\s]+/g, '_') + '-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '.json', json);
+        });
+      });
+  }
+  function openImport() {
+    openDialog('<p><b>匯入備份</b></p><textarea id="impText" rows="7" placeholder="把備份內容貼在這裡"></textarea>' +
+      '<div class="hint">匯入會<b>新增成一趟旅程</b>，不會動到現有的旅程。</div><div class="derr" id="impErr"></div>' +
+      '<div class="row" style="margin-top:8px"><button class="btn ghost" style="flex:1" data-close>取消</button><button class="btn" style="flex:1" data-go>匯入</button></div>',
+      function (w, close) {
+        w.querySelector('[data-close]').addEventListener('click', close);
+        w.querySelector('[data-go]').addEventListener('click', function () {
+          var text = w.querySelector('#impText').value;
+          var err = w.querySelector('#impErr');
+          if (!text.trim()) { err.textContent = '請先貼上備份內容'; return; }
+          var res = Store.importJson(text);
+          if (!res.ok) { err.textContent = res.error; return; }
+          close(); showTrip('list');
+          toast('已匯入「' + res.name + '」：' + res.members + ' 位旅伴、' + res.expenses + ' 筆帳目' + (res.skipped ? '（略過 ' + res.skipped + ' 筆格式不正確的）' : ''));
+        });
+      });
+  }
+  // ------------------------------------------------------------------ trips
+  function showTrip(tab) { state.screen = 'trip'; state.tab = tab || 'list'; renderAll(); $('scroll').scrollTop = 0; }
+  function showTripList() { state.screen = 'trips'; renderAll(); $('scroll').scrollTop = 0; }
+  function createTripFlow() {
+    var inp = $('newTrip'), v = inp ? inp.value.trim() : '';
+    if (!v) { toast('請先輸入旅程名稱'); if (inp) inp.focus(); return; }
+    state.screen = 'trip'; state.tab = 'list';
+    Store.createTrip(v); showTrip('list'); toast('已建立「' + v + '」，先新增旅伴');
+  }
+  function openTrip(id) { if (Store.switchTrip(id)) showTrip('list'); }
+  function renameTripFlow() {
+    askText('旅程名稱', state.trip.name, function (v) { Store.renameTrip(v); });
+  }
+  function endTripFlow() {
+    confirmBox('結束「' + state.trip.name + '」嗎？結束後這趟旅程只能查看，不能再記帳、改帳或改旅伴。需要的話可以重新開啟。', '結束旅程', function () {
+      Store.endTrip(); toast('旅程已結束，現在只能查看');
+    });
+  }
+  function reopenTripFlow() {
+    confirmBox('重新開啟「' + state.trip.name + '」後，就可以再記帳和修改。', '重新開啟', function () { Store.reopenTrip(); toast('已重新開啟'); });
+  }
+  function deleteTripFlow() {
+    var t = state.trip;
+    confirmBox('刪除「' + t.name + '」？這趟旅程的旅伴、帳目、匯率和日誌都會從這支手機刪除，無法復原。建議先到「資料儲存」匯出備份。', '刪除', function () {
+      Store.deleteTrip(t.id); showTripList(); toast('已刪除「' + t.name + '」');
+    });
+  }
+
+  // ------------------------------------------------------------------ days (the major items)
+  function dayCount(date) { return state.expenses.filter(function (e) { return e.date === date; }).length; }
+  function nextDayDefault() { return state.days.length ? addDays(state.days[state.days.length - 1], 1) : todayStr(); }
+  function openNewDay() {
+    openDialog('<p><b>新的一天</b></p><label class="dl" for="dayDate">日期</label><input type="date" id="dayDate" value="' + esc(nextDayDefault()) + '">' +
+      '<div class="hint">按「新增」後，這一天就會出現在明細裡，記帳時直接從這些天選。</div><div class="derr" id="dayErr"></div>' +
+      '<div class="row" style="margin-top:8px"><button class="btn ghost" style="flex:1" data-no>取消</button><button class="btn" style="flex:1" data-ok>新增</button></div>',
+      function (w, close) {
+        w.querySelector('[data-no]').addEventListener('click', close);
+        w.querySelector('[data-ok]').addEventListener('click', function () {
+          var v = w.querySelector('#dayDate').value, err = w.querySelector('#dayErr');
+          var r = Store.addDay(v);
+          if (!r.ok) { err.textContent = r.error; return; }
+          setAccClosed('day:' + v, false); close(); toast('已新增 ' + fmtDate(v));
+        });
+      });
+  }
+  function openChangeDay(date) {
+    var n = dayCount(date);
+    openDialog('<p><b>改日期</b></p><label class="dl" for="dayDate2">' + esc(fmtDate(date)) + ' 改成</label><input type="date" id="dayDate2" value="' + esc(date) + '">' +
+      (n ? '<div class="hint">這天的 ' + n + ' 筆帳目會一起改成新日期。</div>' : '') + '<div class="derr" id="dayErr2"></div>' +
+      '<div class="row" style="margin-top:8px"><button class="btn ghost" style="flex:1" data-no>取消</button><button class="btn" style="flex:1" data-ok>確定</button></div>',
+      function (w, close) {
+        w.querySelector('[data-no]').addEventListener('click', close);
+        w.querySelector('[data-ok]').addEventListener('click', function () {
+          var v = w.querySelector('#dayDate2').value, err = w.querySelector('#dayErr2');
+          var r = Store.moveDay(date, v);
+          if (!r.ok) { err.textContent = r.error; return; }
+          if (isAccClosed('day:' + date)) { setAccClosed('day:' + date, false); setAccClosed('day:' + v, true); }
+          close();
+        });
+      });
+  }
+  function deleteDayFlow(date) {
+    var n = dayCount(date);
+    if (n) { confirmBox('內部存有帳目，確認刪除？', '是', function () { Store.deleteDay(date); }, '否'); return; }
+    confirmBox('確定要刪除 ' + fmtDate(date) + ' 嗎？', '刪除', function () { Store.deleteDay(date); });
+  }
+  function openDayMenu(date) {
+    openDialog('<p><b>' + esc(fmtDate(date)) + '</b>　' + dayCount(date) + ' 筆帳目</p><div class="stack"><button class="btn ghost" data-change>改日期</button><button class="btn danger" data-del>刪除這天</button><button class="btn ghost" data-no>取消</button></div>',
+      function (w, close) {
+        w.querySelector('[data-no]').addEventListener('click', close);
+        w.querySelector('[data-change]').addEventListener('click', function () { close(); openChangeDay(date); });
+        w.querySelector('[data-del]').addEventListener('click', function () { close(); deleteDayFlow(date); });
+      });
+  }
+
+  // ------------------------------------------------------------------ expense form
+  function defaultDay(preset) {
+    if (preset && state.days.indexOf(preset) > -1) return preset;
+    var t = todayStr();
+    return state.days.indexOf(t) > -1 ? t : state.days[state.days.length - 1];
+  }
+  function newFormState(presetDate) {
+    var payer = getMe() || state.members[0].id;
+    var cur = state.defaultCur || 'TWD', r0 = cur === 'TWD' ? null : latestRate(cur);
+    return { date: defaultDay(presetDate), title: '', category: '餐飲', currency: cur, amount: '', rate: r0 ? String(r0) : '',
+      payerId: payer, participantIds: state.members.map(function (m) { return m.id; }), note: '' };
+  }
+  function formFromExpense(e) {
+    return { date: e.date, title: e.title, category: e.category, currency: e.currency, amount: String(e.amount),
+      rate: e.currency === 'TWD' ? '' : String(e.rate), origCur: e.currency, origRate: String(e.rate),
+      payerId: e.payerId, participantIds: (e.participantIds || []).slice(), note: e.note || '' };
+  }
+  // The <option> for the rate-select whose value is closest to the form's current rate (so re-opening a saved
+  // expense still shows something sensible); '' (manual) when nothing saved matches closely enough.
+  function matchingRateOptionValue(rateStr, cur) {
+    var r = parseFloat(rateStr), rates = sortedRates(cur);
+    if (!(r > 0) || !rates.length) return '';
+    for (var i = 0; i < rates.length; i++) { if (Math.abs(rates[i].rate - r) <= rates[i].rate * 1e-6) return String(rates[i].rate); }
+    return '';
+  }
+  var WRENCH = '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>';
+  function catBtn(label, on, inner, extra, attr) {
+    return '<button type="button" class="catbtn' + (on ? ' on' : '') + (extra || '') + '" ' + attr + '><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg></span>' + esc(label) + '</button>';
+  }
+  function catGridHtml(sel) {
+    var html = CATEGORIES.map(function (c) { return catBtn(c.label, c.label === sel, CAT_ICONS[c.label], '', 'data-cat="' + esc(c.label) + '"'); }).join('');
+    state.cats.forEach(function (c, i) {
+      html += catBtn(c.name, c.name === sel, WRENCH + '<circle class="bd" cx="12" cy="12" r="4.4"/><text x="12" y="15" text-anchor="middle">' + (i + 1) + '</text>', '', 'data-cat="' + esc(c.name) + '"');
+    });
+    return html + catBtn('新增', false, '<path d="M12 6v12M6 12h12"/>', ' add', 'data-cat-add="1"');
+  }
+  function selectedCustomCat() {
+    var c = null;
+    if (formState) state.cats.forEach(function (x) { if (x.name === formState.category) c = x; });
+    return c;
+  }
+  function renderCatActs() {
+    var el = $('f_catActs'); if (!el) return;
+    var c = selectedCustomCat();
+    el.innerHTML = c ? '<button type="button" class="btn ghost small" data-cat-rename="' + c.id + '">改名「' + esc(c.name) + '」</button><button type="button" class="btn danger small" data-cat-del="' + c.id + '">刪除「' + esc(c.name) + '」</button>' : '';
+  }
+  function renderCatGrid() { var el = $('f_cats'); if (el && formState) { el.innerHTML = catGridHtml(formState.category); renderCatActs(); } }
+  function renameCategory(id) {
+    var c = null; state.cats.forEach(function (x) { if (x.id === id) c = x; });
+    if (!c) return;
+    askText('分類新名稱（最多 6 個字）', c.name, function (v) {
+      v = v.trim().slice(0, 6);
+      if (v === c.name) return;
+      var dup = CATEGORIES.some(function (x) { return x.label === v; }) || state.cats.some(function (x) { return x.name === v; });
+      if (dup) { toast('已經有「' + v + '」了'); return; }
+      if (formState && formState.category === c.name) formState.category = v;
+      Store.renameCat(c.id, c.name, v);
+      renderCatGrid();
+      toast('已改名，用到它的帳目也一併更新');
+    });
+  }
+  function deleteCategory(id) {
+    var c = null; state.cats.forEach(function (x) { if (x.id === id) c = x; });
+    if (!c) return;
+    var used = state.expenses.filter(function (e) { return e.category === c.name; }).length;
+    confirmBox('確定要刪除分類「' + c.name + '」嗎？' + (used ? '已有 ' + used + ' 筆帳目用到它，帳目會保留，分類名稱照舊顯示。' : ''), '刪除', function () {
+      if (formState && formState.category === c.name) formState.category = '其他';
+      Store.deleteCat(c.id);
+      renderCatGrid();
+    });
+  }
+  function addCategory() {
+    if (state.cats.length >= 9) { toast('自訂分類最多 9 個'); return; }
+    askText('新分類名稱（最多 6 個字）', '', function (v) {
+      v = v.trim().slice(0, 6);
+      var dup = CATEGORIES.some(function (c) { return c.label === v; }) || state.cats.some(function (c) { return c.name === v; });
+      if (dup) { toast('已經有「' + v + '」了'); return; }
+      Store.addCat(v);
+      if (formState) { formState.category = v; renderCatGrid(); }
+    });
+  }
+  function rateSelectHtml(f) {
+    var rates = sortedRates(f.currency);
+    if (!rates.length) return '';
+    var sel = matchingRateOptionValue(f.rate, f.currency);
+    var opts = '<option value=""' + (sel === '' ? ' selected' : '') + '>手動輸入…</option>' + rates.map(function (r) {
+      return '<option value="' + r.rate + '"' + (sel === String(r.rate) ? ' selected' : '') + '>' + fmtRateNum(r.rate) + '（' + fmtDateTime(r.fetchedAt) + '）</option>';
+    }).join('');
+    return '<select id="f_rateSelect">' + opts + '</select>';
+  }
+  // currency buttons in the form: TWD, this trip's currencies, and the expense's own one if it was removed since
+  function curButtonsHtml(f) {
+    var list = ['TWD'].concat(state.curs); if (list.indexOf(f.currency) < 0) list.push(f.currency);
+    return list.map(function (c) {
+      return '<button type="button" class="chip' + (c === f.currency ? ' on' : '') + '" data-cur="' + c + '">' + esc(curLabel(c)) + '</button>';
+    }).join('') + '<button type="button" class="chip" data-cur-more>＋ 其他幣別</button>';
+  }
+  function rateWrapHtml(f) {
+    if (f.currency === 'TWD') return '';
+    return '<label class="f" for="f_rate">匯率：1 ' + esc(curName(f.currency)) + ' = ? 台幣</label>' + rateSelectHtml(f) +
+      '<input type="number" id="f_rate" inputmode="decimal" min="0" step="any" placeholder="1 ' + esc(curName(f.currency)) + ' 換多少台幣" value="' + esc(f.rate) + '"><div class="hint" id="f_twdPreview"></div>';
+  }
+  function setFormCurrency(c) {
+    var f = formState; if (!f) return;
+    if (f.currency !== c) {
+      f.currency = c;
+      var r = c === 'TWD' ? null : (c === f.origCur ? f.origRate : latestRate(c));
+      f.rate = r ? String(r) : '';
+    }
+    $('f_curs').innerHTML = curButtonsHtml(f);
+    $('f_rateWrap').innerHTML = rateWrapHtml(f);
+    applyFormVisibility();
+  }
+  function formHtml(f, isEdit, ro) {
+    var chips = state.members.map(function (m) {
+      return '<button type="button" class="chip' + (f.participantIds.indexOf(m.id) > -1 ? ' on' : '') + '" data-part="' + m.id + '">' + esc(m.name) + '</button>';
+    }).join('');
+    var payer = state.members.map(function (m) { return '<option value="' + m.id + '"' + (m.id === f.payerId ? ' selected' : '') + '>' + esc(m.name) + '</option>'; }).join('');
+    var dayOpts = state.days.slice().reverse().map(function (d) { return '<option value="' + d + '"' + (d === f.date ? ' selected' : '') + '>' + esc(fmtDate(d)) + '</option>'; }).join('');
+    if (f.date && state.days.indexOf(f.date) === -1) dayOpts = '<option value="' + esc(f.date) + '" selected>' + esc(fmtDate(f.date)) + '</option>' + dayOpts;
+    var cats = catGridHtml(f.category);
+    return '<div class="sheet"><div class="sheet-top"><button class="btn ghost small" data-f="cancel">' + (ro ? '關閉' : '取消') + '</button><b>' + (ro ? '查看帳目' : isEdit ? '編輯帳目' : '記一筆') + '</b>' + (ro ? '<span style="width:52px"></span>' : '<button class="btn small" data-f="save">儲存</button>') + '</div><div class="sheet-body">' +
+      '<label class="f" for="f_date">日期（從已新增的天數選）</label><select id="f_date">' + dayOpts + '</select><div class="hint tight">沒有想要的日期？先取消，按右下角「＋ 新的一天」新增。</div>' +
+      '<div class="tcard"><input type="text" id="f_title" aria-label="品項" placeholder="品項，例如：午餐、計程車" value="' + esc(f.title) + '"><div class="catgrid" id="f_cats">' + cats + '</div><div class="catacts" id="f_catActs"></div></div>' +
+      '<label class="f">幣別</label><div id="f_curs">' + curButtonsHtml(f) + '</div>' +
+      '<label class="f" for="f_amount">金額（含稅、實際付的）</label><input type="number" id="f_amount" inputmode="decimal" min="0" step="any" placeholder="0" value="' + esc(f.amount) + '">' +
+      '<div id="f_rateWrap">' + rateWrapHtml(f) + '</div>' +
+      '<label class="f" for="f_payer">誰付的</label><select id="f_payer">' + payer + '</select>' +
+      '<label class="f">誰要分攤（平均分）</label><div>' + chips + '<button type="button" class="chip" data-allparts="1">全選</button></div><div class="hint" id="f_shares"></div>' +
+      '<label class="f" for="f_note">備註（選填）</label><input type="text" id="f_note" maxlength="60" placeholder="例如：帶給媽媽的" value="' + esc(f.note) + '">' +
+      '<div class="err" id="fError"></div>' +
+      (isEdit && !ro ? '<button class="btn danger" style="width:100%;margin-top:14px" data-f="delete">刪除這筆帳目</button>' : '') +
+      '</div></div>';
+  }
+  function applyFormVisibility() {
+    var f = formState;
+    var q = function (id) { return $(id); };
+    q('f_rateWrap').style.display = f.currency === 'TWD' ? 'none' : '';
+    Array.prototype.forEach.call(root.querySelectorAll('[data-cat]'), function (b) { b.className = 'catbtn' + (b.getAttribute('data-cat') === f.category ? ' on' : ''); });
+    renderCatActs();
+    Array.prototype.forEach.call(root.querySelectorAll('[data-cur]'), function (b) { b.className = 'chip' + (b.getAttribute('data-cur') === f.currency ? ' on' : ''); });
+    Array.prototype.forEach.call(root.querySelectorAll('[data-part]'), function (b) { b.className = 'chip' + (f.participantIds.indexOf(b.getAttribute('data-part')) > -1 ? ' on' : ''); });
+    updateFormPreview();
+  }
+  function updateFormPreview() {
+    var f = formState, q = function (id) { return $(id); };
+    var amt = parseFloat(f.amount), rate = parseFloat(f.rate);
+    var foreign = f.currency !== 'TWD', pv = q('f_twdPreview');
+    if (pv) {
+      var bits = [];
+      if (foreign && amt > 0 && rate > 0) bits.push('≈ ' + fmtTwd(amt * rate));
+      if (foreign && rate > 0 && rate < 0.1) bits.push('（1 台幣 ≈ ' + fmtInvNum(1 / rate) + ' ' + curName(f.currency) + '）');
+      pv.textContent = bits.join(' ');
+    }
+    var shareEl = q('f_shares');
+    if (amt > 0 && f.participantIds.length) {
+      var ordered = state.members.filter(function (m) { return f.participantIds.indexOf(m.id) > -1; });
+      var sh = splitMinor(minorOf(amt, f.currency), ordered.map(function (m) { return m.id; }));
+      shareEl.textContent = ordered.map(function (m) { return m.name + ' ' + fmtCur(sh[m.id] / Math.pow(10, curDigits(f.currency)), f.currency); }).join('　');
+    } else { shareEl.textContent = ''; }
+  }
+  function openForm(exp, presetDate) {
+    if (state.loading) { toast('資料還在讀取中，請稍候'); return; }
+    if (!state.members.length) { state.tab = 'settings'; renderAll(); toast('請先新增旅伴'); return; }
+    if (!state.days.length) { toast('先新增一天，才能記帳'); openNewDay(); return; }
+    var ro = state.ro;
+    if (ro && !exp) { toast('這趟旅程已結束，只能查看'); return; }
+    formState = exp ? formFromExpense(exp) : newFormState(presetDate);
+    formId = exp ? exp.id : null;
+    var layer = $('sheetLayer');
+    layer.innerHTML = formHtml(formState, !!exp, ro);
+    applyFormVisibility();
+    var sheet = layer.querySelector('.sheet');
+    if (ro) {   // ended trip: the same sheet, view-only
+      Array.prototype.forEach.call(sheet.querySelectorAll('input, select, textarea, button'), function (el) { if (el.getAttribute('data-f') !== 'cancel') el.disabled = true; });
+      var tight = sheet.querySelector('.hint.tight'); if (tight) tight.style.display = 'none';
+    }
+    sheet.addEventListener('input', function (e) {
+      var id = e.target.id, f = formState;
+      if (id === 'f_amount') f.amount = e.target.value;
+      else if (id === 'f_rate') {
+        f.rate = e.target.value;
+        var rs = $('f_rateSelect'); if (rs) rs.value = matchingRateOptionValue(f.rate, f.currency);
+      }
+      else if (id === 'f_title') f.title = e.target.value;
+      else if (id === 'f_note') f.note = e.target.value;
+      else if (id === 'f_date') f.date = e.target.value;
+      else return;
+      updateFormPreview();
+    });
+    sheet.addEventListener('change', function (e) {
+      var id = e.target.id, f = formState;
+      if (id === 'f_payer') f.payerId = e.target.value;
+      else if (id === 'f_date') f.date = e.target.value;
+      else if (id === 'f_rateSelect') {
+        if (e.target.value) { f.rate = e.target.value; var ri = $('f_rate'); if (ri) ri.value = f.rate; updateFormPreview(); }
+        return;
+      }
+      else return;
+      applyFormVisibility();
+    });
+    sheet.addEventListener('click', function (e) {
+      var t = e.target.closest ? e.target.closest('button') : null; if (!t) return;
+      var f = formState;
+      if (t.hasAttribute('data-cat-add')) addCategory();
+      else if (t.hasAttribute('data-cat-rename')) renameCategory(t.getAttribute('data-cat-rename'));
+      else if (t.hasAttribute('data-cat-del')) deleteCategory(t.getAttribute('data-cat-del'));
+      else if (t.hasAttribute('data-cat')) { f.category = t.getAttribute('data-cat'); applyFormVisibility(); }
+      else if (t.hasAttribute('data-cur')) setFormCurrency(t.getAttribute('data-cur'));
+      else if (t.hasAttribute('data-cur-more')) openCurPicker(true, setFormCurrency);
+      else if (t.hasAttribute('data-part')) {
+        var id = t.getAttribute('data-part'), i = f.participantIds.indexOf(id);
+        if (i > -1) f.participantIds.splice(i, 1); else f.participantIds.push(id);
+        applyFormVisibility();
+      }
+      else if (t.hasAttribute('data-allparts')) { f.participantIds = state.members.map(function (m) { return m.id; }); applyFormVisibility(); }
+      else if (t.getAttribute('data-f') === 'cancel') closeForm();
+      else if (t.getAttribute('data-f') === 'save') saveForm();
+      else if (t.getAttribute('data-f') === 'delete') {
+        confirmBox('確定要刪除這筆帳目嗎？', '刪除', function () {
+          Store.deleteExpense(formId);
+          closeForm();
+        });
+      }
+    });
+    if (!exp) setTimeout(function () { var a = $('f_amount'); if (a) a.focus(); }, 60);
+  }
+  function closeForm() {
+    $('sheetLayer').innerHTML = '';
+    formState = null; formId = null;
+    if (renderPending) renderView();
+  }
+  function setFormError(msg) { var el = $('fError'); if (el) el.textContent = msg || ''; }
+  function saveForm() {
+    var f = formState; if (!f) return;
+    var amount = parseFloat(f.amount), rate = parseFloat(f.rate);
+    if (!(amount > 0)) { setFormError('請輸入金額'); return; }
+    if (!f.date) { setFormError('請選日期'); return; }
+    var p10 = Math.pow(10, curDigits(f.currency));
+    amount = Math.round(amount * p10) / p10;
+    if (!(amount > 0)) { setFormError('金額太小'); return; }
+    if (f.currency !== 'TWD') { if (!(rate > 0)) { setFormError('請輸入匯率（1 ' + curName(f.currency) + ' = ? 台幣）'); return; } }
+    else rate = 1;
+    if (!f.payerId) { setFormError('請選擇誰付的'); return; }
+    if (!f.participantIds.length) { setFormError('請至少選一位分攤的人'); return; }
+    var ordered = state.members.filter(function (m) { return f.participantIds.indexOf(m.id) > -1; }).map(function (m) { return m.id; });
+    var existing = null;
+    if (formId) state.expenses.forEach(function (e) { if (e.id === formId) existing = e; });
+    var data = {
+      date: f.date, title: String(f.title).trim() || f.category, category: f.category, currency: f.currency,
+      amount: amount, rate: rate, payerId: f.payerId, participantIds: ordered,
+      createdAt: existing && existing.createdAt ? existing.createdAt : Date.now(),
+      note: String(f.note || '').trim()
+    };
+    setAccClosed('day:' + data.date, false);
+    if (formId) Store.setExpense(formId, data); else Store.addExpense(data);
+    closeForm();
+  }
+
+  // ------------------------------------------------------------------ events
+  function bindStatic() {
+    $('fab').addEventListener('click', function () { openForm(null); });
+    $('fabDay').addEventListener('click', openNewDay);
+    $('fabRate').addEventListener('click', fetchRateNow);
+    $('tripBtn').addEventListener('click', function () { if (onTripList()) { if (state.trip) showTrip(state.tab); } else showTripList(); });
+    $('tabs').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-tab]') : null; if (!b) return;
+      state.tab = b.getAttribute('data-tab'); renderTabs(); renderView(true); $('scroll').scrollTop = 0;
+    });
+    var view = $('view');
+    view.addEventListener('click', function (e) {
+      var t = e.target.closest ? e.target.closest('button') : null; if (!t) return;
+      if (t.hasAttribute('data-acc-toggle')) toggleAcc(t.closest('.acc'));
+      else if (t.hasAttribute('data-day-add')) openForm(null, t.getAttribute('data-day-add'));
+      else if (t.hasAttribute('data-day-menu')) openDayMenu(t.getAttribute('data-day-menu'));
+      else if (t.hasAttribute('data-edit')) {
+        var id = t.getAttribute('data-edit'), found = null;
+        state.expenses.forEach(function (x) { if (x.id === id) found = x; });
+        if (found) openForm(found);
+      }
+      else if (t.hasAttribute('data-add-member')) {
+        var inp = $('newMember');
+        var v = inp ? inp.value : '';
+        if (addMember(v) && inp) inp.value = '';
+        renderView(true);
+        var again = $('newMember'); if (again && !v.trim()) again.focus();
+      }
+      else if (t.hasAttribute('data-export')) openExport();
+      else if (t.hasAttribute('data-import')) openImport();
+      else if (t.hasAttribute('data-trip-new')) createTripFlow();
+      else if (t.hasAttribute('data-trip-open')) openTrip(t.getAttribute('data-trip-open'));
+      else if (t.hasAttribute('data-trip-rename')) renameTripFlow();
+      else if (t.hasAttribute('data-trip-end')) endTripFlow();
+      else if (t.hasAttribute('data-trip-reopen')) reopenTripFlow();
+      else if (t.hasAttribute('data-trip-del')) deleteTripFlow();
+      else if (t.hasAttribute('data-del-member')) deleteMember(t.getAttribute('data-del-member'));
+      else if (t.hasAttribute('data-rename')) renameMember(t.getAttribute('data-rename'));
+      else if (t.hasAttribute('data-add-rate-manual')) addRateManual(t.getAttribute('data-add-rate-manual'));
+      else if (t.hasAttribute('data-cur-add')) openCurPicker(false);
+      else if (t.hasAttribute('data-cur-remove')) removeCur(t.getAttribute('data-cur-remove'));
+      else if (t.hasAttribute('data-del-rate')) deleteRate(t.getAttribute('data-del-rate'));
+    });
+    view.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target.id === 'newTrip') { createTripFlow(); return; }
+      if (e.key === 'Enter' && e.target.id === 'newMember') {
+        var v = e.target.value;
+        if (addMember(v)) e.target.value = '';
+        renderView(true);
+        var again = $('newMember'); if (again) again.focus();
+      }
+    });
+    view.addEventListener('change', function (e) {
+      if (e.target.id === 'meSelect') lsSet(meKey(), e.target.value);
+      else if (e.target.id === 'curSelect') { Store.saveSettings({ currency: e.target.value }); toast('預設幣別：' + curName(e.target.value || 'TWD')); }
+    });
+    view.addEventListener('focusout', function () {
+      setTimeout(function () { if (renderPending && !viewHasFocusedInput()) renderView(); }, 250);
+    });
+  }
+
+  // ------------------------------------------------------------------ boot (called once, with the shadow root)
+  function mount(shadowRoot) {
+    root = shadowRoot;
+    if (lsGet('expenses.howto') === 'closed') { setAccClosed('howto', true); try { window.localStorage.removeItem('expenses.howto'); } catch (e) { /* ignore */ } }   // older versions
+    bindStatic();
+    Store.setActor(getMe);
+    Store.start({
+      onTrips: function (list) { state.trips = list; },
+      onTrip: function (t) { state.trip = t; state.ro = !!(t && t.status === 'ended'); if (!t) state.screen = 'trips'; },
+      onLog: function (list) { state.log = list; renderAll(); },
+      onMembers: function (list) { state.members = list.sort(function (a, b) { return (a.order || 0) - (b.order || 0); }); renderAll(); },
+      onExpenses: function (list) { state.expenses = list; renderView(); },
+      onDays: function (list) { state.days = list.map(function (d) { return d.date; }).sort(); renderView(); },
+      onSettings: function (st) { state.rate = st && st.rate > 0 ? Number(st.rate) : null; state.defaultCur = st && st.currency ? st.currency : ''; state.curs = st && Array.isArray(st.currencies) ? st.currencies : []; renderView(); },
+      onRates: function (list) { state.rates = list; renderView(); },
+      onCats: function (list) { state.cats = list; if (formState) renderCatGrid(); },
+      onStatus: function (st) {
+        if (st.message !== undefined) state.storageMessage = st.message;
+        renderBanner(); renderChrome();
+      },
+      onReady: function () { state.loading = false; state.screen = state.trip ? 'trip' : 'trips'; renderAll(); }
+    });
+    renderAll();
+  }
+  window.ExpenseApp = { mount: mount };
+})();
+</script>
+
+<!-- ============ 3. Start-up: attach a shadow root to #expHost and mount the app ============ -->
+<script>
+(function () {
+  "use strict";
+  var host = document.getElementById('expHost');
+  var shadow = host.attachShadow({ mode: 'open' });
+  shadow.appendChild(document.getElementById('expTemplate').content.cloneNode(true));
+  window.ExpenseApp.mount(shadow);
+})();
+</script>
+</body>
+</html>
